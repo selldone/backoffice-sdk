@@ -21797,6 +21797,81 @@ export class API {
   }
 
   /**
+   * Builds the URL to read a shop's sending budget for one paid channel (`sms` or `email`).
+   *
+   * Response: `budget` (`per_hour`, `per_day`; null = no limit), `usage` (`hour`, `day`), `history` (`hours`: 30 days of
+   * hourly counts ending with the current UTC hour at `end`, with `hour_avg`, `hour_peak`, `day_avg`, `day_peak`,
+   * `total`, `since_index` and `suggested` limits) and `max_limit`.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_SHOP_SEND_BUDGET(123, "sms");
+   * ```
+   */
+  GET_SHOP_SEND_BUDGET(shop_id: string | number, channel: "sms" | "email") {
+    return `${this.selldone_api_url}/shops/${shop_id}/${channel}/budget`;
+  }
+
+  /**
+   * Builds the URL to set a shop's sending budget for one paid channel (`sms` or `email`).
+   *
+   * Body: `per_hour`, `per_day` (whole numbers, or null for no limit). An omitted field keeps its value.
+   * Response: the same shape as {@link GET_SHOP_SEND_BUDGET}.
+   *
+   * @example
+   * ```ts
+   * const url = API.PUT_SHOP_SEND_BUDGET(123, "email");
+   * ```
+   */
+  PUT_SHOP_SEND_BUDGET(shop_id: string | number, channel: "sms" | "email") {
+    return `${this.selldone_api_url}/shops/${shop_id}/${channel}/budget`;
+  }
+
+  /**
+   * Builds the URL to read a shop's CAPTCHA for storefront sign-in code requests.
+   *
+   * Response: `captcha` (null when the shop has none): `provider` (`recaptcha`, `turnstile` or `hcaptcha`), `site_key`,
+   * `email`, `sms` (which code requests are checked), `secret_status` (`stored` or `missing`; the secret key itself is
+   * never returned) and `updated_at`.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_SHOP_CAPTCHA(123);
+   * ```
+   */
+  GET_SHOP_CAPTCHA(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/captcha`;
+  }
+
+  /**
+   * Builds the URL to set a shop's CAPTCHA (PUT).
+   *
+   * Body: `provider`, `site_key`, `secret` (required for a new CAPTCHA or another provider; omit it to keep the stored
+   * key), `email`, `sms` (booleans; omitted keeps the value, new CAPTCHAs default to true). A secret key the provider
+   * rejects is refused with a validation error. Response: the same shape as {@link GET_SHOP_CAPTCHA}.
+   *
+   * @example
+   * ```ts
+   * const url = API.PUT_SHOP_CAPTCHA(123);
+   * ```
+   */
+  PUT_SHOP_CAPTCHA(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/captcha`;
+  }
+
+  /**
+   * Builds the URL to remove a shop's CAPTCHA (DELETE). Sign-in code requests are no longer checked.
+   *
+   * @example
+   * ```ts
+   * const url = API.DELETE_SHOP_CAPTCHA(123);
+   * ```
+   */
+  DELETE_SHOP_CAPTCHA(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/captcha`;
+  }
+
+  /**
    * Create or update the shop SMS provider URL.
    *
    * Builds the URL only; it does not send the request.
