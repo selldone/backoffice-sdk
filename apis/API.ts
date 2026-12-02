@@ -35215,7 +35215,8 @@ export class API {
   /**
    * Register an owned private layout before its first deployment.
    * POST multipart: package, name, optional description and image file.
-   * Requires a verified account, developer-write scope and available layout quota.
+   * Requires developer-write scope and available layout quota. Every account may own one
+   * custom layout; more layouts require a verified account (Premium verifies it).
    */
   POST_MY_LAYOUT() {
     return `${this.selldone_api_url}/developer/layouts`;
