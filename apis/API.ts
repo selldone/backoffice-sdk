@@ -24,6 +24,9 @@ import { OrderTypeCode } from "@selldone/core-js/enums/order/OrderTypeCode";
 import { ShopChannelType } from "@selldone/core-js/enums/shop/notification-channels/ShopNotificationsChannels";
 import { Language } from "@selldone/core-js/enums/language/Language";
 
+type OrderDocumentRender = "html" | "pdf" | "standard" | "thermal-58" | "thermal-80";
+type OrderLabelSize = "a5" | "square" | "thermal-4x6";
+
 export class API {
   selldone_api_url = "";
   selldone_dapi_url = "";
@@ -7815,7 +7818,7 @@ export class API {
   /**
    * Order PDF/HTML export endpoint URL.
    *
-   * `type` selects the concrete Laravel route (`receipt` or `label`); `render` selects `pdf`, `html`, or for receipts `standard`.
+   * Choose `receipt` or `label`. Receipts support A4 PDFs, narrow thermal PDFs, and an HTML preview.
    *
    * @endpoint GET /shops/{shop_id}/process-center/baskets/{basket_id}/receipt/{render}
    * @endpoint GET /shops/{shop_id}/process-center/baskets/{basket_id}/label/{render}
@@ -7828,8 +7831,8 @@ export class API {
    * @param shop_id - Selldone shop identifier from the route path.
    * @param basket_id - Basket/order identifier scoped to the route shop.
    * @param type - Order export type; backend routes support `receipt` and `label`.
-   * @param render - Render type; receipt supports `pdf`, `html`, `standard`, label supports `pdf`, `html`.
-   * @param size - Optional `size=square` query parameter appended by the SDK.
+   * @param render - Use `pdf` or `html`, or use `standard`, `thermal-58`, or `thermal-80` for receipts only.
+   * @param size - Package label size. Defaults to A5 landscape. Use `square` for 150 × 150 mm or `thermal-4x6` for a 4 × 6 in PDF.
    * @returns Absolute URL string for the rendered order document.
    *
    * Response shape:
@@ -7849,8 +7852,8 @@ export class API {
     shop_id: string | number,
     basket_id: string | number,
     type: OrderExportPdfType,
-    render: "html" | "pdf" | "standard" = "pdf",
-    size: null | "square" = null,
+    render: OrderDocumentRender = "pdf",
+    size: OrderLabelSize | null = null,
   ) {
     // type: label receipt
     return (
@@ -7859,10 +7862,34 @@ export class API {
     );
   }
 
+  /** List credit notes and confirmed refunds for a merchant basket. */
+  GET_ORDER_CREDIT_NOTES(shop_id: string | number, basket_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/process-center/baskets/${basket_id}/credit-notes`;
+  }
+
+  /** Read an issued credit note PDF. Use an authenticated request. */
+  GET_ORDER_CREDIT_NOTE_PDF(
+    shop_id: string | number,
+    basket_id: string | number,
+    note_id: number,
+    download = false,
+  ) {
+    return `${this.GET_ORDER_CREDIT_NOTES(shop_id, basket_id)}/${note_id}/pdf${download ? "?download=1" : ""}`;
+  }
+
+  /** Issue a credit note for an eligible confirmed refund. */
+  POST_ORDER_CREDIT_NOTE_ISSUE(
+    shop_id: string | number,
+    basket_id: string | number,
+    refund_key: string,
+  ) {
+    return `${this.GET_ORDER_CREDIT_NOTES(shop_id, basket_id)}/${encodeURIComponent(refund_key)}`;
+  }
+
   /**
    * POS order PDF export endpoint URL.
    *
-   * `type` selects the concrete POS route (`receipt` or `label`); this SDK method fixes `render` to `pdf`.
+   * Choose `receipt` or `label`. Receipts support A4 PDFs, narrow thermal PDFs, and an HTML preview.
    *
    * @endpoint GET /shops/{shop_id}/process-center/pos-baskets/{basket_id}/receipt/{render}
    * @endpoint GET /shops/{shop_id}/process-center/pos-baskets/{basket_id}/label/{render}
@@ -7875,10 +7902,12 @@ export class API {
    * @param shop_id - Selldone shop identifier from the route path.
    * @param basket_id - POS basket identifier scoped to the route shop.
    * @param type - POS export type; backend routes support `receipt` and `label`.
+   * @param render - Use `pdf` or `html`, or use `standard`, `thermal-58`, or `thermal-80` for receipts only.
+   * @param size - Package label size. Defaults to A5 landscape. Use `square` for 150 × 150 mm or `thermal-4x6` for a 4 × 6 in PDF.
    * @returns Absolute URL string for the rendered POS order document.
    *
    * Response shape:
-   * - Binary PDF response for the selected POS document.
+   * - PDF or HTML response for the selected POS document.
    *
    * Possible errors:
    * - 401 unauthenticated: missing or invalid token/session.
@@ -7894,9 +7923,13 @@ export class API {
     shop_id: string | number,
     basket_id: string | number,
     type: OrderExportPdfType,
+    render: OrderDocumentRender = "pdf",
+    size: OrderLabelSize | null = null,
   ) {
-    // type: label receipt
-    return `${this.selldone_api_url}/shops/${shop_id}/process-center/pos-baskets/${basket_id}/${type}/pdf`;
+    return (
+      `${this.selldone_api_url}/shops/${shop_id}/process-center/pos-baskets/${basket_id}/${type}/${render}` +
+      (size ? `?size=${size}` : "")
+    );
   }
 
   //―――――――――――――――――――――― Shop > Permission ――――――――――――――――――――
@@ -23909,6 +23942,44 @@ export class API {
     return `${this.selldone_api_url}/shops/${shop_id}/tax`;
   }
 
+  /** Authenticated tax reconciliation and exports for a selected period. */
+  GET_SHOP_TAX_RECONCILIATION(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/tax/reconciliation`;
+  }
+
+  /** Read commission invoices and credits through the shop's Accounting permissions. */
+  GET_SHOP_TAX_COMMISSION_INVOICES(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/tax/commission-invoices`;
+  }
+
+  /** Read-only Tax Lab: the checkout tax and the deciding rule for one product and destination. */
+  GET_SHOP_TAX_LAB(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/tax/lab`;
+  }
+
+  /** Read-only tax coverage: the Default-rules rate per shipping country and the product count per tax rule. */
+  GET_SHOP_TAX_COVERAGE(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/tax/coverage`;
+  }
+
+  /** GET the refund's available items and shipping, or POST a confirmed tax split. */
+  SHOP_TAX_REFUND_RECONCILIATION(
+    shop_id: string | number,
+    basket_id: number,
+    refund_key: string,
+  ) {
+    return `${this.GET_SHOP_TAX_RECONCILIATION(shop_id)}/${basket_id}/${encodeURIComponent(refund_key)}`;
+  }
+
+  /** POST the selected quantities and shipping amount to preview the tax split. */
+  POST_SHOP_TAX_REFUND_RECONCILIATION_PREVIEW(
+    shop_id: string | number,
+    basket_id: number,
+    refund_key: string,
+  ) {
+    return `${this.SHOP_TAX_REFUND_RECONCILIATION(shop_id, basket_id, refund_key)}/preview`;
+  }
+
   /**
    * Shop tax endpoint URL.
    *
@@ -31913,6 +31984,15 @@ export class API {
     return `${this.selldone_api_url}/shops/${shop_id}/vendor-payments`;
   }
 
+  GET_SHOP_MARKETPLACE_ECONOMICS(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/marketplace/economics`;
+  }
+
+  /** Read commission invoices and credits through the shop's Marketplace permissions. */
+  GET_SHOP_MARKETPLACE_COMMISSION_INVOICES(shop_id: string | number) {
+    return `${this.GET_SHOP_MARKETPLACE_ECONOMICS(shop_id)}/commission-invoices`;
+  }
+
   /**
    * Shop vendor payment add endpoint URL.
    *
@@ -33116,6 +33196,21 @@ export class API {
     valuation_id: string | number,
   ) {
     return `${this.selldone_api_url}/shops/${shop_id}/valuations/${valuation_id}/icon`;
+  }
+
+  /**
+   * Builds the URL to update an existing valuation choice image. Send multipart
+   * `name` (field key), `option` (choice value) and either `photo` or `remove=1`.
+   * Uploaded PNG, JPEG or WebP images (up to 2 MiB) are cropped to 512×512.
+   *
+   * @endpoint POST /shops/{shop_id}/valuations/{valuation_id}/option-image
+   * @auth Required; authenticated shop access.
+   */
+  POST_SHOP_VALUATION_OPTION_IMAGE(
+    shop_id: string | number,
+    valuation_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/valuations/${valuation_id}/option-image`;
   }
 
   /**
@@ -35164,6 +35259,11 @@ export class API {
   /** Read the current shop default and bounded eligible official/private layout candidates. */
   GET_SHOP_LAYOUT_OPTIONS(shop_id: number | string) {
     return `${this.selldone_api_url}/shops/${shop_id}/layout/options`;
+  }
+
+  /** Add a shared layout to the current account's layout options. */
+  POST_REDEEM_SHOP_LAYOUT_CODE(shop_id: number | string) {
+    return `${this.selldone_api_url}/shops/${shop_id}/layout/share-code`;
   }
 
   /** Read layout assignment/candidates for an authorized custom, local or sub domain. */
