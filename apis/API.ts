@@ -3821,6 +3821,8 @@ export class API {
    * Backend method uses access helper(s): `hasShopAccess`, `writeShopAccess`.
    *
    * @endpoint DELETE /shops/{shop_id}/products/{product_id}/variants/{variant_id}/delete
+   * Use `all` in place of the variant ID to switch a physical product to single stock.
+   * Send the reviewed `variant_ids`, the new `quantity` and `confirmation: "DELETE"` in the request body.
    * @domain api.localhost
    * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
    * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
@@ -5718,6 +5720,11 @@ export class API {
     return `${this.selldone_api_url}/shops/${shop_id}/products/${product_id}/outputs`;
   }
 
+  /** Read remaining room or appointment capacity for an owned service, including drafts. */
+  GET_PRODUCT_SERVICE_CAPACITY(shop_id: string | number, product_id: string | number): string {
+    return `${this.selldone_api_url}/shops/${shop_id}/products/${product_id}/service-capacity`;
+  }
+
   /**
    * Set product locations endpoint URL.
    *
@@ -6956,6 +6963,15 @@ export class API {
     item_id: string | number,
   ) {
     return `${this.selldone_api_url}/shops/${shop_id}/process-center/baskets/${basket_id}/service/${item_id}`;
+  }
+
+  /** Confirm the existing pending reservation for a service order item. */
+  PUT_CONFIRM_SERVICE_RESERVATION(
+    shop_id: string | number,
+    basket_id: string | number,
+    item_id: string | number,
+  ) {
+    return `${this.PUT_SERVICE_ITEM(shop_id, basket_id, item_id)}/reservation`;
   }
 
   /**
