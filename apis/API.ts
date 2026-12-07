@@ -11413,6 +11413,166 @@ export class API {
   }
 
   /**
+   * Courier page endpoint URL: profile, settings and Overview numbers.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Read endpoint. Query: `days` (7, 30 or 90 UTC days).
+   * Backend method uses access helper(s): `hasShopAccess`, `readShopAccess`.
+   *
+   * @endpoint GET /shops/{shop_id}/transportations/{transportation_id}/persons/{person_id}
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @scope SCOPE_BACKOFFICE_LOGISTIC_READ (backoffice:logistic:read)
+   * @permission ShopPermissionRegion::LOGISTIC
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param transportation_id - transportation_id route parameter identifier.
+   * @param person_id - person_id route parameter identifier.
+   * @returns Absolute URL string using `selldone-api` setup metadata.
+   *
+   * Response shape:
+   * - `TransportationCourierController::api_getShopTransportationCourier` returns `person`, `transportation`, `other_methods`, `period`, `insights`, `in_hand`, `users`.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_TRANSPORTATION_COURIER(123, 123, 123);
+   * ```
+   */
+  GET_TRANSPORTATION_COURIER(
+    shop_id: string | number,
+    transportation_id: string | number,
+    person_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/transportations/${transportation_id}/persons/${person_id}`;
+  }
+
+  /**
+   * Courier shipments endpoint URL: the courier's jobs, open ones first.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Read endpoint. Query: `status`, `search`, `offset`, `limit` (max 100).
+   *
+   * @endpoint GET /shops/{shop_id}/transportations/{transportation_id}/persons/{person_id}/jobs
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @scope SCOPE_BACKOFFICE_LOGISTIC_READ (backoffice:logistic:read)
+   * @permission ShopPermissionRegion::LOGISTIC
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param transportation_id - transportation_id route parameter identifier.
+   * @param person_id - person_id route parameter identifier.
+   * @returns Absolute URL string using `selldone-api` setup metadata.
+   *
+   * Response shape:
+   * - `TransportationCourierController::api_getShopTransportationCourierJobs` returns `jobs`, `total`, `status_counts`, `users`.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_TRANSPORTATION_COURIER_JOBS(123, 123, 123);
+   * ```
+   */
+  GET_TRANSPORTATION_COURIER_JOBS(
+    shop_id: string | number,
+    transportation_id: string | number,
+    person_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/transportations/${transportation_id}/persons/${person_id}/jobs`;
+  }
+
+  /**
+   * Courier activity endpoint URL: who did what, or one job's story.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Read endpoint. Query: `days` (max 90), `before` (Y-m-d), or `transportation_order_id` for one job.
+   *
+   * @endpoint GET /shops/{shop_id}/transportations/{transportation_id}/persons/{person_id}/activity
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @scope SCOPE_BACKOFFICE_LOGISTIC_READ (backoffice:logistic:read)
+   * @permission ShopPermissionRegion::LOGISTIC
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param transportation_id - transportation_id route parameter identifier.
+   * @param person_id - person_id route parameter identifier.
+   * @returns Absolute URL string using `selldone-api` setup metadata.
+   *
+   * Response shape:
+   * - `TransportationCourierController::api_getShopTransportationCourierActivity` returns `window`, `events`, `has_older`, `capped`, `users`; with `transportation_order_id` it returns `job`, `events`, `users`.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_TRANSPORTATION_COURIER_ACTIVITY(123, 123, 123);
+   * ```
+   */
+  GET_TRANSPORTATION_COURIER_ACTIVITY(
+    shop_id: string | number,
+    transportation_id: string | number,
+    person_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/transportations/${transportation_id}/persons/${person_id}/activity`;
+  }
+
+  /**
+   * Courier cash handover endpoint URL: record cash on delivery received from the courier.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Write endpoint. Body: `transportation_order_ids` (1 to 500 jobs in one currency).
+   *
+   * @endpoint POST /shops/{shop_id}/transportations/{transportation_id}/persons/{person_id}/handover
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @scope SCOPE_BACKOFFICE_LOGISTIC_WRITE (backoffice:logistic:write)
+   * @permission ShopPermissionRegion::LOGISTIC
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param transportation_id - transportation_id route parameter identifier.
+   * @param person_id - person_id route parameter identifier.
+   * @returns Absolute URL string using `selldone-api` setup metadata.
+   *
+   * @example
+   * ```ts
+   * const url = API.POST_TRANSPORTATION_COURIER_HANDOVER(123, 123, 123);
+   * ```
+   */
+  POST_TRANSPORTATION_COURIER_HANDOVER(
+    shop_id: string | number,
+    transportation_id: string | number,
+    person_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/transportations/${transportation_id}/persons/${person_id}/handover`;
+  }
+
+  /**
+   * Shipment courier endpoint URL: assign or reassign the courier of an open job.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Write endpoint. Body: `person_id`.
+   *
+   * @endpoint POST /shops/{shop_id}/transportations/{transportation_id}/orders/{transportation_order_id}/courier
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @scope SCOPE_BACKOFFICE_LOGISTIC_WRITE (backoffice:logistic:write)
+   * @permission ShopPermissionRegion::LOGISTIC
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param transportation_id - transportation_id route parameter identifier.
+   * @param transportation_order_id - transportation_order_id route parameter identifier.
+   * @returns Absolute URL string using `selldone-api` setup metadata.
+   *
+   * @example
+   * ```ts
+   * const url = API.POST_TRANSPORTATION_ORDER_COURIER(123, 123, 123);
+   * ```
+   */
+  POST_TRANSPORTATION_ORDER_COURIER(
+    shop_id: string | number,
+    transportation_id: string | number,
+    transportation_order_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/transportations/${transportation_id}/orders/${transportation_order_id}/courier`;
+  }
+
+  /**
    * Transportation services endpoint URL.
    *
    * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
@@ -20347,6 +20507,58 @@ export class API {
   }
 
   /**
+   * Email campaign recipients endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Lists one campaign's recipients with the furthest step each person reached (sent, opened, clicked,
+   * purchased, unsubscribed, skipped or failed), first open/click times and attributed orders.
+   *
+   * @endpoint GET /shops/{shop_id}/emails/{email_id}/recipients
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_READ (backoffice:customer:read)
+   * @permission ShopPermissionRegion::MARKETING (read)
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param email_id - Email campaign identifier.
+   * @returns Absolute URL string; query `status` (opened, clicked, purchased, not_opened, unsubscribed, not_sent), `search`, `offset`, `limit` (max 100).
+   *
+   * Response shape:
+   * - `recipients` rows, `total` matching rows and `totals` people per step.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_EMAIL_RECIPIENTS(123, 123);
+   * ```
+   */
+  GET_EMAIL_RECIPIENTS(shop_id: string | number, email_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/emails/${email_id}/recipients`;
+  }
+
+  /**
+   * Email campaign recipients CSV endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Downloads the same recipients as {@link GET_EMAIL_RECIPIENTS} for the given `status` and `search` as UTF-8 CSV.
+   *
+   * @endpoint GET /shops/{shop_id}/emails/{email_id}/recipients/csv
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::MARKETING (read)
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param email_id - Email campaign identifier.
+   * @returns Absolute URL string; request it with `responseType: "blob"`.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_EMAIL_RECIPIENTS_CSV(123, 123);
+   * ```
+   */
+  GET_EMAIL_RECIPIENTS_CSV(shop_id: string | number, email_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/emails/${email_id}/recipients/csv`;
+  }
+
+  /**
    * Email endpoint URL.
    *
    * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
@@ -20420,6 +20632,45 @@ export class API {
    */
   POST_SEND_EMAIL(shop_id: string | number, email_id: string | number) {
     return `${this.selldone_api_url}/shops/${shop_id}/emails/${email_id}/send`;
+  }
+
+  /**
+   * Test email endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Sends the saved campaign subject (prefixed `[Test] `) and HTML only to the signed-in account email through the shop's mail service; no request body.
+   * Does not charge the wallet, change counters, recipients, tracking or approval. Limited to 5 tests per campaign per hour, shared by the shop's team.
+   * Backend method uses access helper(s): `hasShopAccess`, `writeShopAccess`.
+   *
+   * @endpoint POST /shops/{shop_id}/emails/{email_id}/test
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_SHOP_WRITE (backoffice:shop:write)
+   * @permission ShopPermissionRegion::MARKETING
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param email_id - email_id route parameter identifier.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - Backend response arrays in `EmailMarketingController::api_testEmailShop` expose observed keys including `success`, `to`.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
+   * - 429 too_many_requests: `ErrorCodes::TOO_MANY_REQUESTS_TRY_AGAIN_LATER_ERROR()` with `retry_after` seconds and a `Retry-After` header.
+   * - Backend ErrorCodes observed: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()`, `ErrorCodes::NOT_FOUND_SHOP_ERROR()`, `ErrorCodes::NOT_FOUND_SHOP_EMAIL_ERROR()`, `ErrorCodes::SHOP_MAIL_SERVICE_NOT_FOUND_ERROR()`, `ErrorCodes::SHOP_MAIL_SERVICE_IS_NOT_ENABLED_MAYBE_YOU_NEED_TO_ENABLE_IT_AND_SAVE_CHANGES_FIRST_ERROR()`, `ErrorCodes::UNABLE_TO_SEND_A_TEST_EMAIL_THROUGH_THE_CONFIGURED_MAIL_SERVICE_ERROR()`.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.POST_TEST_EMAIL(123, 123);
+   * ```
+   */
+  POST_TEST_EMAIL(shop_id: string | number, email_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/emails/${email_id}/test`;
   }
 
   /**
@@ -20501,6 +20752,69 @@ export class API {
     email_id: string | number,
   ) {
     return `${this.selldone_api_url}/shops/${shop_id}/emails/${email_id}/approve`;
+  }
+
+  /**
+   * Builds the URL to read the email marketing fee, billing wallet, monthly fees, recent charges and limits.
+   *
+   * Response: `price` (`currency`, `per_email`, `per_1000`; null when the billing wallet's currency has no price),
+   * `prices` (per-1,000 price in each linked wallet's currency), `wallet` (`currency`, `account_number`, `access`; `balance` and `free` only with
+   * finance read access), `provider`, `month` (`charged`, `emails`, `settling`, `last_month`), `history` (12 months),
+   * `charges` (campaigns of the last 90 days with their `batches`), `queue` (campaigns still sending, with `waiting`)
+   * and `limits` (`campaigns`, `campaigns_limit`, `batch_size`, `run_minutes`, `settle_hours`, `budget`, `usage`).
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_SHOP_EMAIL_MARKETING_BILLING(123);
+   * ```
+   */
+  GET_SHOP_EMAIL_MARKETING_BILLING(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/email-marketing/billing`;
+  }
+
+  /**
+   * Email marketing Overview tab: period results, daily activity, attention items, recent campaigns,
+   * audience reach, the Selldone fee and top links. Query: `days` = 7, 30 or 90.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_SHOP_EMAIL_MARKETING_OVERVIEW(123);
+   * ```
+   */
+  GET_SHOP_EMAIL_MARKETING_OVERVIEW(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/email-marketing/overview`;
+  }
+
+  /**
+   * Builds the URL to read the email marketing settings: sender name, reply-to, postal address, approval rule and
+   * billing currency.
+   *
+   * Response: `settings`, `provider` (`driver`, `from`, `from_name`; null when none is enabled), `wallets` (linked
+   * wallet currencies), `billing_currency`, `reviewer`, `is_owner`, `send_budget` (`budget`, `usage`) and `defaults`
+   * (`sender_name`, `address`).
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_SHOP_EMAIL_MARKETING_SETTINGS(123);
+   * ```
+   */
+  GET_SHOP_EMAIL_MARKETING_SETTINGS(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/email-marketing/settings`;
+  }
+
+  /**
+   * Builds the URL to save the email marketing settings. Send only the fields to change: `sender_name`, `reply_to`,
+   * `address`, `currency` (needs Accounting edit access) and `approval` (`reviewer` | `marketing`, store owner only).
+   *
+   * Response: the same shape as {@link GET_SHOP_EMAIL_MARKETING_SETTINGS}.
+   *
+   * @example
+   * ```ts
+   * const url = API.PUT_SHOP_EMAIL_MARKETING_SETTINGS(123);
+   * ```
+   */
+  PUT_SHOP_EMAIL_MARKETING_SETTINGS(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/email-marketing/settings`;
   }
 
   /**
@@ -23440,6 +23754,103 @@ export class API {
    */
   POST_FUNNEL_USERS_DATA(shop_id: string | number) {
     return `${this.selldone_api_url}/shops/${shop_id}/funnel/users/data`;
+  }
+
+  /**
+   * Saved audiences endpoint URL (Email marketing › Audiences).
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * GET lists saved audiences with their reachable count, campaigns using them and the shop reach summary;
+   * POST creates an audience from `name` and targeting rules `filters` ({"v":2,"groups":[...]}).
+   *
+   * @endpoint GET|POST /shops/{shop_id}/audiences
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @scope GET: SCOPE_BACKOFFICE_CUSTOMER_READ (backoffice:customer:read); POST: SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::MARKETING (GET read, POST write)
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @returns Absolute URL string.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_SHOP_AUDIENCES(123);
+   * ```
+   */
+  GET_SHOP_AUDIENCES(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/audiences`;
+  }
+
+  /**
+   * One saved audience endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * GET returns the audience and the campaigns using it; PUT partially updates `name` and/or `filters`
+   * (new rules are copied to campaigns that use it and have not started sending); DELETE removes it and
+   * keeps each campaign's copy of the rules.
+   *
+   * @endpoint GET|PUT|DELETE /shops/{shop_id}/audiences/{audience_id}
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @scope GET: SCOPE_BACKOFFICE_CUSTOMER_READ; PUT/DELETE: SCOPE_BACKOFFICE_CUSTOMER_WRITE
+   * @permission ShopPermissionRegion::MARKETING (GET read, PUT/DELETE write)
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param audience_id - Saved audience identifier.
+   * @returns Absolute URL string.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_SHOP_AUDIENCE(123, 4);
+   * ```
+   */
+  GET_SHOP_AUDIENCE(shop_id: string | number, audience_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/audiences/${audience_id}`;
+  }
+
+  /**
+   * Targeting rules preview endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Counts who `filters` (rules v2 or the legacy list) reach now: `all`, `reachable`, per group/rule counts,
+   * `total`, a five-customer `sample` and the sending `fee` for an optional `currency`. Cached 60 seconds.
+   *
+   * @endpoint POST /shops/{shop_id}/audiences/preview
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::MARKETING (write)
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @returns Absolute URL string.
+   *
+   * @example
+   * ```ts
+   * const url = API.POST_SHOP_AUDIENCE_PREVIEW(123);
+   * ```
+   */
+  POST_SHOP_AUDIENCE_PREVIEW(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/audiences/preview`;
+  }
+
+  /**
+   * Targeting rules Excel export endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Downloads the reachable customers matching `filters` as Excel; request it with `responseType: "blob"`.
+   *
+   * @endpoint POST /shops/{shop_id}/audiences/export
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::MARKETING (write)
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @returns Absolute URL string.
+   *
+   * @example
+   * ```ts
+   * const url = API.POST_SHOP_AUDIENCE_EXPORT(123);
+   * ```
+   */
+  POST_SHOP_AUDIENCE_EXPORT(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/audiences/export`;
   }
 
   /**
