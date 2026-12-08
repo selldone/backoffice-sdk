@@ -32415,6 +32415,11 @@ export class API {
     return `${this.selldone_api_url}/shops/${shop_id}/marketplace/economics`;
   }
 
+  /** Read one section of the marketplace owner's dashboard report (`section`, `days`, `offset`, `currency`). */
+  GET_SHOP_MARKETPLACE_DASHBOARD(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/marketplace/dashboard`;
+  }
+
   /** Read commission invoices and credits through the shop's Marketplace permissions. */
   GET_SHOP_MARKETPLACE_COMMISSION_INVOICES(shop_id: string | number) {
     return `${this.GET_SHOP_MARKETPLACE_ECONOMICS(shop_id)}/commission-invoices`;
