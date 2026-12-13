@@ -33,12 +33,23 @@ export default function list(
 //█████████████████████████████████████████████████████████████
 
 export namespace api.agency.clients.get{
+    export type HealthFlag = "expired" | "expiring" | "unlinked" | "outstanding" | "healthy" | "other";
+    export type Filter = HealthFlag | "all" | "attention" | "active" | "lifetime" | "direct";
+
     export interface IResponse {
-        clients: AgencyClient[];
+        clients: Array<AgencyClient & {
+            health_flags?: HealthFlag[];
+            last_collected_at?: string | null;
+        }>;
         total: number;
+        counts?: Partial<Record<Filter, number>>;
+        expiry_window_days?: number;
+        health_fees_available?: boolean;
     }
 
     export interface IParams {
+        health?: boolean | 1;
+        filter?: Filter;
         search?: string | null;
         plan?: string | null;
         sortBy?: string | null;

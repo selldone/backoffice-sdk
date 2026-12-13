@@ -15,6 +15,7 @@
 import type {ApiAgency} from "../../../ApiAgency";
 import {Currency} from "@selldone/core-js/enums/payment/Currency";
 import type {AgencyWallet} from "@selldone/core-js/models/agency/agency-wallet.model";
+import type {Account} from "@selldone/core-js/models/account/account.model";
 import {ApiAgencyWallet} from "../ApiAgencyWallet";
 
 
@@ -29,9 +30,10 @@ export default function charge(
     agency_id: number,
     currency: keyof typeof Currency,
     amount: number,
-
+    request_id?: string,
+    account_id?: number,
 ) {
-    const params = {currency: currency,amount:amount}
+    const params = {currency, amount, request_id, account_id}
     const url = window.API.POST_AGENCY_SET_CONNECTED_CHARGE_WALLET(agency_id);
     return this.postNow<api.agency.wallet.charge.post.IResponse>(url, params);
 }
@@ -44,5 +46,6 @@ export namespace api.agency.wallet.charge.post {
     export interface IResponse {
         success:boolean;
         wallet: AgencyWallet;
+        account: Account;
     }
 }
