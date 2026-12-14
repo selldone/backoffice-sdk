@@ -32425,6 +32425,11 @@ export class API {
     return `${this.GET_SHOP_MARKETPLACE_ECONOMICS(shop_id)}/commission-invoices`;
   }
 
+  /** Download the finance Excel report of every vendor (`start`, `end`, `currency`, `include_help`). */
+  GET_SHOP_MARKETPLACE_ECONOMICS_EXPORT(shop_id: string | number) {
+    return `${this.GET_SHOP_MARKETPLACE_ECONOMICS(shop_id)}/export`;
+  }
+
   /**
    * Shop vendor payment add endpoint URL.
    *
