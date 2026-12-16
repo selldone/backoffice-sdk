@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Automation covers webhooks, automation logs, notifications, Autopilot, and Niomatic. This section connects shop events to external systems and internal automation workflows.
+Automation covers webhooks, automation logs, notifications, and Autopilot. This section connects shop events to external systems and internal automation workflows.
 
 ## Routes
 
@@ -12,7 +12,6 @@ Automation covers webhooks, automation logs, notifications, Autopilot, and Nioma
 | `automation/logging` | `BShopAutomationLogging` | Automation delivery and execution logs. |
 | `automation/notifications` | `BShopAutomationNotifications` | Notification automation. |
 | `automation/autopilot` | `ShopAutomation_Autopilot` | Autopilot automation settings. |
-| `automation/niomatic` | `ShopAutomation_Niomatic` | Niomatic automation settings. |
 
 ## Required context
 
@@ -28,13 +27,12 @@ Automation covers webhooks, automation logs, notifications, Autopilot, and Nioma
 - View logs and inspect failed deliveries.
 - Retry failed delivery when the backend supports it.
 - Configure automation notifications.
-- Manage Autopilot and Niomatic settings.
+- Manage Autopilot settings.
 
 ## API calls
 
-- Webhook, automation logging, notification, Autopilot, and Niomatic endpoints are listed in `_generated/api-url-builders.md` with full `https://api.selldone.com/...` URLs.
 - See `_generated/api-usage-by-area.md` areas `shop/automation`, `components/webhook`, and `components/notification`.
-- See `_generated/api-url-builders.md` for exact webhook and notification endpoints.
+- See `_generated/api-url-builders.md` for webhook, automation logging, and notification endpoints.
 
 ## UI behavior
 

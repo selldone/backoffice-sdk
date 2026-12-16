@@ -2,7 +2,7 @@
 
 This index lists merchant dashboard route names, local paths, and permission regions. Combine local paths with their parent route paths for full links.
 
-Named routes: 370
+Named routes: 369
 
 ## Providers
 
@@ -393,7 +393,6 @@ Named routes: 370
 | logging | BShopAutomationLogging | Automation \| Logging  |  |
 | notifications | BShopAutomationNotifications | Automation \| Notifications |  |
 | autopilot | ShopAutomation_Autopilot | Automation \| Auto Pilot  |  |
-| niomatic | ShopAutomation_Niomatic | Automation \| Niomatic  |  |
 | edit | BPageShopSetting |  | ShopPermissionRegions.SETTINGS |
 | info | BPageShopSettingInfo | Edit Shop  |  |
 | flow | BPageShopSettingFlow | Shop Configuration |  |

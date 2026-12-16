@@ -157,7 +157,6 @@ Use this inventory with `_generated/route-index.md` to check merchant dashboard 
 - Logging
 - Notifications
 - Autopilot
-- Niomatic
 
 ### 17) Settings
 - Info
