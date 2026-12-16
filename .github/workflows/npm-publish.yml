@@ -69,6 +69,15 @@ jobs:
         run: |
           npm version "$VERSION" --no-git-tag-version --ignore-scripts --allow-same-version
           npm pkg set gitHead="$GITHUB_SHA"
+      - name: Check out the Core helper used as a fixture by the domain tests
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: selldone/core
+          ref: b9389153d17ba3cbd4c2b44cd7fcad1cef28c881
+          path: .core-fixture
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /helper/domain/DomainsHelper.ts
+          persist-credentials: false
       - name: Pack and install in a clean consumer
         id: pack
         run: |
@@ -108,7 +117,7 @@ jobs:
       - name: Run offline component tests
         run: |
           ln -s "$RUNNER_TEMP/consumer/node_modules" node_modules
-          ln -s "$RUNNER_TEMP/consumer/node_modules/@selldone/core-js" ../core-js
+          ln -s "$GITHUB_WORKSPACE/.core-fixture" ../core-js
           node --test apis/DomainOverview.test.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
