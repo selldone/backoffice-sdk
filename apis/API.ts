@@ -5725,6 +5725,11 @@ export class API {
     return `${this.selldone_api_url}/shops/${shop_id}/products/${product_id}/service-capacity`;
   }
 
+  /** Read the capacity calendar of an owned service: reserved units per slot of every type and upcoming reservations. */
+  GET_PRODUCT_SERVICE_CAPACITY_CALENDAR(shop_id: string | number, product_id: string | number): string {
+    return `${this.selldone_api_url}/shops/${shop_id}/products/${product_id}/service-capacity/calendar`;
+  }
+
   /**
    * Set product locations endpoint URL.
    *
