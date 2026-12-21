@@ -6975,6 +6975,21 @@ export class API {
   }
 
   /**
+   * Record one rental step for a paid RENTAL order item: pickup, return, extension or the security deposit.
+   *
+   * @endpoint PUT /shops/{shop_id}/process-center/baskets/{basket_id}/service/{item_id}/rental
+   * Body: `action` (`picked_up` | `returned` | `extend` | `deposit`) and only that step's fields.
+   * Response: `success`, `service_item`, `service_reservation`, `bill`.
+   */
+  PUT_SERVICE_RENTAL(
+    shop_id: string | number,
+    basket_id: string | number,
+    item_id: string | number,
+  ) {
+    return `${this.PUT_SERVICE_ITEM(shop_id, basket_id, item_id)}/rental`;
+  }
+
+  /**
    * Service item tasks endpoint URL.
    *
    * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
