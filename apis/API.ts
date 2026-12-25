@@ -5388,6 +5388,45 @@ export class API {
   }
 
   /**
+   * Digital files of a shop endpoint URL: free amounts, Extended storage, use, forecast, bills and the largest products.
+   *
+   * @endpoint GET /shops/{shop_id}/digital-files/billing
+   * @scope SCOPE_BACKOFFICE_PRODUCT_READ (backoffice:product:read)
+   * @permission ShopPermissionRegion::PRODUCTS. The wallet balance needs access to the shop's accounting.
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_SHOP_DIGITAL_FILES(123);
+   * ```
+   */
+  GET_SHOP_DIGITAL_FILES(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/digital-files/billing`;
+  }
+
+  /**
+   * Turn Extended storage on or off and set the optional limits. Only the sent keys change; null removes a limit.
+   *
+   * @endpoint PUT /shops/{shop_id}/digital-files/settings
+   * @scope SCOPE_BACKOFFICE_FINANCE_WRITE (backoffice:finance:write)
+   * @permission ShopPermissionRegion::ACCOUNTING
+   *
+   * Request body: `extended` boolean; `storage_alert_bytes`, `storage_limit_bytes`, `download_alert_bytes`,
+   * `download_limit_bytes` integer or null. Returns the same data as GET_SHOP_DIGITAL_FILES.
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   *
+   * @example
+   * ```ts
+   * const url = API.PUT_SHOP_DIGITAL_FILES_SETTINGS(123);
+   * ```
+   */
+  PUT_SHOP_DIGITAL_FILES_SETTINGS(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/digital-files/settings`;
+  }
+
+  /**
    * Set product file name endpoint URL.
    *
    * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
