@@ -32470,6 +32470,18 @@ export class API {
     return `${this.selldone_api_url}/shops/${shop_id}/vendor-payments`;
   }
 
+  GET_SHOP_VENDOR_PAYOUT_REQUESTS(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/vendor-payout-requests`;
+  }
+
+  /** Review or decline a request without transferring funds. */
+  POST_SHOP_VENDOR_PAYOUT_REQUEST_REVIEW(
+    shop_id: string | number,
+    request_id: string | number,
+  ) {
+    return `${this.GET_SHOP_VENDOR_PAYOUT_REQUESTS(shop_id)}/${request_id}/review`;
+  }
+
   GET_SHOP_MARKETPLACE_ECONOMICS(shop_id: string | number) {
     return `${this.selldone_api_url}/shops/${shop_id}/marketplace/economics`;
   }
