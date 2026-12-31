@@ -36,11 +36,14 @@ export namespace api.shop.blog.categories.get {
   export interface IResponse {
     categories: Partial<BlogCategory>[];
     total: number;
+    /** With `stats: true`: reads and articles of each category; `id: null` = articles without one. */
+    stats?: { id: number | null; name: string | null; reads: number; published: number; drafts: number; last_published_at: string | null }[];
   }
 
   export interface IParams {
     search?: string; // Optional: Search query
     sortBy?: string; // Optional: Sort by this field
     sortDesc?: boolean; // Optional: Whether to sort in descending order
+    stats?: boolean; // Optional: Add the figures of each category
   }
 }

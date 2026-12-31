@@ -2,7 +2,7 @@
 
 This file was generated from `@selldone/sdk-backoffice/apis/API.ts`. It maps URL builders to consumer-facing endpoints, with the available scope and authentication requirements.
 
-Cataloged methods: 656
+Cataloged methods: 651
 
 ## {any?}
 
@@ -565,9 +565,6 @@ Cataloged methods: 656
 | GET_SHOP_SUBSCRIPTIONS(shop_id: string \| number) | GET https://api.selldone.com/shops/{shop_id}/subscriptions | SCOPE_BACKOFFICE_SHOP_WRITE (backoffice:shop:write) | Required. OAuth2 bearer token. | apis/API.ts:14957 |
 | POST_ADD_SHOP_SUBSCRIPTION(shop_id: string \| number) | POST https://api.selldone.com/shops/{shop_id}/subscriptions | SCOPE_BACKOFFICE_SHOP_WRITE (backoffice:shop:write) | Required. OAuth2 bearer token. | apis/API.ts:14996 |
 | GET_SHOP_SUBSCRIPTION_PRICE(shop_id: string \| number) | GET https://api.selldone.com/shops/{shop_id}/subscription/price | SCOPE_BACKOFFICE_SHOP_WRITE (backoffice:shop:write) | Required. OAuth2 bearer token. | apis/API.ts:15076 |
-| GET_APPLICATION_ANDROID(shop_id: string \| number) | GET https://api.selldone.com/shops/{shop_id}/native/android | SCOPE_BACKOFFICE_PRODUCT_WRITE (backoffice:product:write) | Required. OAuth2 bearer token. | apis/API.ts:15590 |
-| POST_BUILD_APPLICATION_ANDROID(shop_id: string \| number) | POST https://api.selldone.com/shops/{shop_id}/native/android | SCOPE_BACKOFFICE_PRODUCT_WRITE (backoffice:product:write) | Required. OAuth2 bearer token. | apis/API.ts:15629 |
-| GET_APPLICATION_ANDROID_STATE(shop_id: string \| number) | GET https://api.selldone.com/shops/{shop_id}/native/android/state | SCOPE_BACKOFFICE_PRODUCT_WRITE (backoffice:product:write) | Required. OAuth2 bearer token. | apis/API.ts:15666 |
 | GET_EXPORT_PRODUCTS(shop_id: string \| number, file: "excel" \| "csv") | GET https://api.selldone.com/shops/{shop_id}/products/excel<br>GET https://api.selldone.com/shops/{shop_id}/products/csv | SCOPE_BACKOFFICE_PRODUCT_READ (backoffice:product:read) | Required. OAuth2 bearer token. | apis/API.ts:15799 |
 | GET_EXPORT_CATEGORIES(shop_id: string \| number, file: "excel" \| "csv") | DELETE https://api.selldone.com/shops/{shop_id}/categories/{category_id} | SCOPE_BACKOFFICE_CATEGORY_WRITE (backoffice:category:write) | Required. OAuth2 bearer token. | apis/API.ts:15837 |
 | GET_EXPORT_INVENTORY(shop_id: string \| number, file: "excel" \| "csv") | GET https://api.selldone.com/shops/{shop_id}/inventory/excel<br>GET https://api.selldone.com/shops/{shop_id}/inventory/csv | SCOPE_BACKOFFICE_PRODUCT_READ (backoffice:product:read) | Required. OAuth2 bearer token. | apis/API.ts:15949 |
@@ -823,8 +820,6 @@ Cataloged methods: 656
 | GET_CASHBACK_ORDERS(shop_id: string \| number, cashback_id: string \| number) | GET https://api.selldone.com/shops/{shop_id}/cashbacks/{cashback_id}/orders | SCOPE_BACKOFFICE_CASHBACK_WRITE (backoffice:cashback:write) | Required. OAuth2 bearer token. | apis/API.ts:40808 |
 | DELETE_SHOP_CASHBACK(shop_id: string \| number, cashback_id: string \| number) | DELETE https://api.selldone.com/shops/{shop_id}/cashbacks/{cashback_id} | SCOPE_BACKOFFICE_CASHBACK_WRITE (backoffice:cashback:write) | Required. OAuth2 bearer token. | apis/API.ts:40846 |
 | POST_SHOP_CASHBACK_ADD(shop_id: string \| number) | POST https://api.selldone.com/shops/{shop_id}/cashbacks | SCOPE_BACKOFFICE_CASHBACK_WRITE (backoffice:cashback:write) | Required. OAuth2 bearer token. | apis/API.ts:40926 |
-| GET_SHOP_PRINT_TEMPLATES(shop_id: string \| number) | GET https://api.selldone.com/shops/{shop_id}/print-templates | SCOPE_BACKOFFICE_PRINT_READ (backoffice:print:read) | Required. OAuth2 bearer token. | apis/API.ts:41138 |
-| POST_SHOP_PRINT_TEMPLATE_ADD(shop_id: string \| number) | POST https://api.selldone.com/shops/{shop_id}/print-templates | SCOPE_BACKOFFICE_PRINT_READ (backoffice:print:read) | Required. OAuth2 bearer token. | apis/API.ts:41177 |
 | GET_SHOP_LISTING(shop_id: string \| number) | GET https://api.selldone.com/shops/{shop_id}/listing | SCOPE_BACKOFFICE_SHOP_READ (backoffice:shop:read) | Required. OAuth2 bearer token. | apis/API.ts:41532 |
 | POST_SHOP_LISTING_SAVE(shop_id: string \| number) | POST https://api.selldone.com/shops/{shop_id}/listing | SCOPE_BACKOFFICE_SHOP_WRITE (backoffice:shop:write) | Required. OAuth2 bearer token. | apis/API.ts:41571 |
 | GET_SHOP_LISTING_CATEGORIES(shop_id: string \| number) | GET https://api.selldone.com/shops/{shop_id}/listing/categories | SCOPE_BACKOFFICE_PRODUCT_READ (backoffice:product:read) | Required. OAuth2 bearer token. | apis/API.ts:41611 |

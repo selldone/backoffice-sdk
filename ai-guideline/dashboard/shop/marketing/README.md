@@ -2,15 +2,19 @@
 
 ## Purpose
 
-Marketing covers campaigns, funnels, marketing stream/events, affiliate programs, and email marketing.
+Marketing covers campaigns, customer segments, forms and surveys, affiliate programs, and email marketing.
 
 ## Routes
 
 | Path segment | Current route name | Purpose |
 |---|---|---|
 | `marketing/campaign` | `BPageShopMarketingCampaign` | Campaign management. |
-| `marketing/funnels` | `BPageShopMarketingFunnel` | Funnels. |
-| `marketing/stream` | `BPageShopMarketingStream` | Marketing stream and events. |
+| `marketing/segments` | `BPageShopMarketingSegments` | Customer segments, ready-made groups and exports. `marketing/funnels` redirects here. |
+| `marketing/segments/new` | `BPageShopMarketingSegmentNew` | New automatic segment. |
+| `segments/:segment_id` | `BPageSegmentOverview` | One segment: Overview, Customers, Rules and Timeline tabs. |
+| `marketing/forms` | `BPageShopMarketingStream` | Forms, surveys and requests, and the people who answered. |
+| `marketing/forms/contacts` | `BPageShopMarketingFormsContacts` | Everyone who left an email or phone number. |
+| `forms/{form_id}` | `BPageForm` | One form: results, answers, share and settings. |
 | `marketing/affiliate` | `BPageShopMarketingAffiliate` | Affiliate programs. |
 | `marketing/email` | `BPageShopMarketingEmail` | Email marketing. |
 
@@ -26,7 +30,8 @@ Marketing covers campaigns, funnels, marketing stream/events, affiliate programs
 - Manage campaign landing pages, ads, links, finance, and settings.
 - Build, save, send, or schedule email campaigns.
 - Configure affiliate program settings, orders, and payments.
-- Review funnel and stream analytics.
+- Group customers by rules or by hand, email them and export their list.
+- Create, design, share, switch and export forms; read their results and answers.
 
 ## API calls
 

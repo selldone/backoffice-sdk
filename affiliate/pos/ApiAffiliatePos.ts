@@ -13,7 +13,7 @@
  */
 
 import apiAffiliatePosProducts from "../pos/requests/api.affiliate.pos.products";
-import {APIAbstract} from "@selldone/core-js";
+import {APIAbstract} from "@selldone/core-js/server/APIAbstract";
 
 export class ApiAffiliatePos extends APIAbstract {
   public list = apiAffiliatePosProducts;

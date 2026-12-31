@@ -36,6 +36,27 @@ export namespace api.shop.blogs.get {
   export interface IResponse {
     articles: Partial<Article>[];
     total: number;
+    overview?: IOverview; // With `overview: true`
+  }
+
+  /** Figures of the whole blog, whatever the list is filtered by. Reads are lifetime counters. */
+  export interface IOverview {
+    counts: Record<"all" | "published" | "scheduled" | "draft", number>;
+    totals: Record<"views" | "claps" | "comments" | "new_comments", number>;
+    issues: Record<"comments" | "overdue" | "category" | "cover" | "description", number>;
+    months: { month: string; articles: number; comments: number }[];
+    categories: {
+      id: number | null; // null: articles without a category
+      name: string | null;
+      reads: number;
+      published: number;
+      drafts: number;
+      last_published_at: string | null;
+    }[];
+    top: Partial<Article>[];
+    latest: Partial<Article> | null;
+    next: Partial<Article> | null;
+    oldest_draft: Partial<Article> | null;
   }
 
   export interface IParams {
@@ -44,5 +65,10 @@ export namespace api.shop.blogs.get {
     category_id?: number; // Optional: Filter by blog category
     sortBy?: string; // Optional: Sort by this field
     sortDesc?: boolean; // Optional: Whether to sort in descending order
+    state?: string; // Optional: published, scheduled or draft
+    issue?: string; // Optional: comments, overdue, category, cover or description
+    private?: boolean; // Optional: Only private or only public articles
+    overview?: boolean; // Optional: Add the figures of the whole blog
+    blog_id?: number; // Optional: Only the article of this blog id
   }
 }

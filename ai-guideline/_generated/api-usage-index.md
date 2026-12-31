@@ -2,7 +2,7 @@
 
 This index shows which APIs the public Backoffice components call. See [API usage by area](api-usage-by-area.md) for feature-level coverage.
 
-Components with API usage: 248
+Components with API usage: 244
 
 | Source | `window.API` builders | `window.VAPI` builders | `$backoffice` SDK calls | `$vendor` SDK calls |
 |---|---|---|---|---|
@@ -42,8 +42,7 @@ Components with API usage: 248
 | @selldone/components-vue/backoffice/company/input/BCompanyInput.vue | GET_MY_COMPANIES |  |  |  |
 | @selldone/components-vue/backoffice/connect/input/ConnectInputField.vue | GET_CONNECT_SERVICES |  |  |  |
 | @selldone/components-vue/backoffice/connect/shop/add/AddShopConnect.vue | DELETE_SHOP_CONNECT<br>POST_SHOP_CONNECT_SETUP_DIRECT<br>PUT_UPDATE_SHOP_CONNECT |  |  |  |
-| @selldone/components-vue/backoffice/contact/conversation/BContactConversation.vue | DELETE_SHOP_CONTACT_US_MESSAGE_RESPONSE<br>POST_SHOP_CONTACT_US_CLOSE_TICKET<br>PUT_SHOP_CONTACT_US_UPDATE_MESSAGE<br>PUT_SHOP_TICKET_RATE |  |  |  |
-| @selldone/components-vue/backoffice/contact/list/BContactsList.vue | GET_SHOP_CONTACT_US_LIST<br>POST_CONTACT_US_FORM |  |  |  |
+| @selldone/components-vue/backoffice/contact/context/BContactCustomerContext.vue | GET_SHOP_CONTACT_CUSTOMER_CONTEXT |  |  |  |
 | @selldone/components-vue/backoffice/coupon/add/BCouponAdd.vue | POST_CREATE_COUPON<br>PUT_EDIT_COUPON |  |  |  |
 | @selldone/components-vue/backoffice/coupon/ai-assistance/BCouponAiAssistance.vue | POST_CREATE_COUPON_AI |  |  |  |
 | @selldone/components-vue/backoffice/customer/add/BCustomerAdd.vue | POST_ADD_NEW_SHOP_CUSTOMER<br>PUT_SHOP_CUSTOMER_UPDATE |  |  |  |
@@ -53,9 +52,6 @@ Components with API usage: 248
 | @selldone/components-vue/backoffice/customer/overview/BCustomerOverview.vue | GET_SHOP_CUSTOMER_INFO<br>POST_SHOP_CUSTOMER_CREATE_SUBSCRIPTION_PORTAL_URL<br>PUT_SHOP_CUSTOMER_CHIPS<br>PUT_SHOP_CUSTOMER_CLUB |  |  |  |
 | @selldone/components-vue/backoffice/customer/segment/dialog/BCustomerSegmentDialog.vue | PUT_SHOP_CUSTOMER_SEGMENTS |  |  |  |
 | @selldone/components-vue/backoffice/customer/segment/input/BCustomerSegmentInput.vue | GET_SHOP_CUSTOMERS_SEGMENTS |  |  |  |
-| @selldone/components-vue/backoffice/dashboard/shop/customers-activity/heatmap/BDashboardShopCustomersActivityHeatmap.vue | GET_SHOP_STATISTIC_TIMELINE |  |  |  |
-| @selldone/components-vue/backoffice/dashboard/shop/customers-activity/map/BDashboardShopCustomersActivityMap.vue | GET_SHOP_STATISTIC_COUNTRY |  |  |  |
-| @selldone/components-vue/backoffice/dashboard/shop/sessions/BDashboardShopSessions.vue | GET_SHOP_STATISTIC_SESSIONS |  |  |  |
 | @selldone/components-vue/backoffice/discount-code/add/BDiscountCodeAdd.vue | POST_CREATE_DISCOUNT_CODE<br>PUT_EDIT_DISCOUNT_CODE |  |  |  |
 | @selldone/components-vue/backoffice/discount-code/ai-assistance/BDiscountCodeAiAssistance.vue | POST_CREATE_DISCOUNT_CODE_AI |  |  |  |
 | @selldone/components-vue/backoffice/discount-code/input/BDiscountCodeInput.vue | GET_DISCOUNT_CODES |  |  |  |

@@ -38,7 +38,7 @@
 | Marketing | `BPageShopMarketingCampaign` | `MARKETING` |
 | Logistic | `BPageShopLogisticInventoryList` | `LOGISTIC` |
 | CRM | `BPageShopCrmCustomers` | `CUSTOMERS` |
-| Community | `BPageShopCommunityCategories` | `COMMUNITY` |
+| Community | `BPageShopCommunityAnalytics` | `COMMUNITY` |
 | Classification | `BPageShopClassificationCategories` | `CATEGORIES` |
 | Pages | `BPageShopPagesLandings` | `PAGES` |
 | Access | `BPageShopPermissionStaff` | `ACCESS` or settings/access |

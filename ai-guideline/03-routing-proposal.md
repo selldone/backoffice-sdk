@@ -44,7 +44,7 @@ All routes below require `shop_id` and must load `GET https://api.selldone.com/s
 | `/shuttle/shop/:shop_id/marketing/:section` | `BPageShopMarketing*` | Campaigns, email, affiliate, stream. |
 | `/shuttle/shop/:shop_id/page/:section` | `BPageShopPages*` | Landings, popups, static pages. |
 | `/shuttle/shop/:shop_id/access/:section` | `BPageShopPermission*` | Staff, roles, API clients. |
-| `/shuttle/shop/:shop_id/application/:section` | `BPageShopApplications*` | PWA, iOS, Android, Metaverse. |
+| `/shuttle/shop/:shop_id/application/:section` | `BPageShopApplications*` | PWA, Metaverse. |
 | `/shuttle/shop/:shop_id/automation/:section` | `ShopAutomation*` | Webhooks, logging, notifications. |
 | `/shuttle/shop/:shop_id/edit/:section` | `BPageShopSetting*` | Shop settings. |
 

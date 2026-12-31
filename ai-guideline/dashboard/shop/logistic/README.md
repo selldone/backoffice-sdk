@@ -16,7 +16,6 @@ Logistic covers inventory, warehouse, delivery, return requests, included items,
 | `logistic/return` | `BPageShopLogisticReturns` | Return requests. |
 | `logistic/includes` | `BPageShopLogisticIncludes` | Included items. |
 | `logistic/profiles` | `BPageShopLogisticProfiles` | Logistic profiles. |
-| `logistic/print` | `BPageShopLogisticPrint` | Print and labels. |
 | `logistic/property-set` | `BPageShopLogisticPropertySets` | Property sets. |
 | `logistic/boxes` | `BPageShopLogisticBoxes` | Packages and boxes. |
 

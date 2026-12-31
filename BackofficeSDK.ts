@@ -92,11 +92,14 @@ export class BackofficeSDK {
     console.log(`┣━━━ Selldone® Backoffice SDK | V${SDK_VERSION} ━━━┫`);
     console.log("┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛");
 
-    this.CheckDependencies();
-
     //――――――――――――――――――――――――― Axios ―――――――――――――――――――――――――
+    this.CheckDependencies();
     BackofficeAxiosSetup();
+    this.SetupResources();
+  }
 
+  /** Attach resources without resetting an already configured HTTP client. */
+  static SetupResources(): void {
     //――――――――――――――――――――――――― Initialize Resources Origin ―――――――――――――――――――――――――
     window.API = new API();
     window.ADDRESS_API = window.API;

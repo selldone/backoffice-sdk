@@ -329,7 +329,6 @@ Named routes: 369
 | return | BPageShopLogisticReturns | Return Requests |  |
 | includes | BPageShopLogisticIncludes | Included items in the product |  |
 | profiles | BPageShopLogisticProfiles | Logistic Profiles |  |
-| print | BPageShopLogisticPrint | Print Management |  |
 | property-sets | BPageShopLogisticPropertySets | Property Sets |  |
 | boxes | BPageShopLogisticBoxes | Boxes |  |
 | crm | BPageShopCrm |  | ShopPermissionRegions.CUSTOMERS |
@@ -342,17 +341,20 @@ Named routes: 369
 | comments | BPageShopCrmComments | Comments |  |
 | reviews | BPageShopCrmReviews | Reviews |  |
 | community | BPageShopCommunity |  | ShopPermissionRegions.COMMUNITY |
+| analytics | BPageShopCommunityAnalytics | Community Analytics |  |
 | categories | BPageShopCommunityCategories | Community Categories |  |
 | topics | BPageShopCommunityTopics | Community Topics |  |
 | posts | BPageShopCommunityPosts | Community Posts |  |
 | comments | BPageShopCommunityComments | Community Comments |  |
-| overview | ShopCommunity_Overview | Community Overview |  |
+| settings | BPageShopCommunitySettings | Community Settings |  |
 | marketing | BPageShopMarketing |  | ShopPermissionRegions.MARKETING |
 | campaigns | BPageShopMarketingCampaign | Campaigns  |  |
 | affiliate | BPageShopMarketingAffiliate | Affiliate  |  |
 | email-marketing | BPageShopMarketingEmail | Email Marketing  |  |
-| funnels | BPageShopMarketingFunnel | Funnels |  |
-| stream | BPageShopMarketingStream | Stream users |  |
+| segments | BPageShopMarketingSegments | Customer Segments |  |
+| segments/new | BPageShopMarketingSegmentNew | New Segment |  |
+| forms | BPageShopMarketingStream | Forms |  |
+| forms/contacts | BPageShopMarketingFormsContacts | Forms \| Contacts |  |
 | category | BPageShopClassification | Categories Management | ShopPermissionRegions.CATEGORIES |
 |  | BPageShopClassificationCategories | Categories Management |  |
 | import | BPageShopClassificationImporter | Categories Import |  |
@@ -385,8 +387,6 @@ Named routes: 369
 | api | BPageShopPermissionApi | Access \| API Clients |  |
 | application | BPageShopApplications |  | ShopPermissionRegions.APPLICATIONS |
 | pwa | BPageShopApplicationsPwa | Application \| PWA yes |  |
-| ios | BPageShopApplicationsIos | Application \| iOS |  |
-| android | BPageShopApplicationsAndroid | Application \| Android yes |  |
 | metaverse | BPageShopApplicationsMetaverse | Application \| Metaverse yes |  |
 | automation | ShopAutomation |  | ShopPermissionRegions.AUTOMATION |
 | webhook | BShopAutomationWebhook | Automation \| Webhooks  |  |

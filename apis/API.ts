@@ -1193,6 +1193,10 @@ export class API {
   /**
    * My affiliates endpoint URL.
    *
+   * Contracts in which the current user is the affiliate partner, in any shop.
+   * Optional query: `offset`, `limit` (max 100), `search`, `sortBy`, `sortDesc`; `from` and `to` (UTC days, `YYYY-MM-DD`) add the
+   * figures of that period to every contract; `overview=true` adds the figures of all contracts together.
+   *
    * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
    * Read endpoint.
    * Backend method uses access helper(s): `CheckTokenScopesOrThrow`.
@@ -1208,7 +1212,7 @@ export class API {
    * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
    *
    * Response shape:
-   * - Backend response arrays in `AffiliatePartnerController::api_getMyAffiliates` expose observed keys including `offset`, `limit`, `error`, `affiliates`, `total`.
+   * - Backend response arrays in `AffiliatePartnerController::api_getMyAffiliates` expose observed keys including `offset`, `limit`, `error`, `affiliates`, `total`, and `overview` when it is asked for.
    * - Model/resource fields follow the Laravel resource/model serialization returned by the controller.
    *
    * Possible errors:
@@ -1260,6 +1264,43 @@ export class API {
    */
   GET_MY_AFFILIATE_INFO(affiliate_id: string | number) {
     return `${this.selldone_api_url}/affiliates/${affiliate_id}`;
+  }
+
+  /**
+   * My affiliate insights endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Read endpoint. Figures of one of the user's own contracts for up to ninety UTC days and the same days before them.
+   * Query parameters: `from` and `to`, two days as `YYYY-MM-DD`.
+   * Backend method uses access helper(s): `CheckTokenScopesOrThrow`.
+   *
+   * @endpoint GET /affiliates/{affiliate_id}/insights
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_AFFILIATE_WRITE (backoffice:affiliate:write)
+   * @permission None found in matched controller method by static inspection.
+   *
+   * @param affiliate_id - Affiliate identifier used by the route.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - Backend response arrays in `AffiliatePartnerController::api_getMyAffiliateInsights` expose observed keys including `period`, `current`, `previous`, `daily`, `waiting`, `balance`, `payments`, `products`, `customers`, `times`, `ever`.
+   * - Model/resource fields follow the Laravel resource/model serialization returned by the controller.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - Backend ErrorCodes observed: `ErrorCodes::NOT_FOUND_SHOP_AFFILIATE_ERROR()`.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_MY_AFFILIATE_INSIGHTS(888);
+   * ```
+   */
+  GET_MY_AFFILIATE_INSIGHTS(affiliate_id: string | number) {
+    return `${this.selldone_api_url}/affiliates/${affiliate_id}/insights`;
   }
 
   /**
@@ -2587,7 +2628,7 @@ export class API {
    * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
    *
    * Response shape:
-   * - Backend response arrays in `ShopInfoController::api_editShopSupportMode` expose observed keys including `support_mode`, `success`.
+   * - Backend response arrays in `ShopInfoController::api_editShopSupportMode` expose observed keys including `support_mode`, `support_alerts`, `success`.
    * - Model/resource fields follow the Laravel resource/model serialization returned by the controller.
    *
    * Possible errors:
@@ -3598,6 +3639,7 @@ export class API {
    *
    * Response shape:
    * - See `ProductController::api_getMyProductsAll` for the exact backend response body; no array keys were statically detected in the matched method.
+   * - With `feed_report=google` or `facebook`: `feed_report` with what the product feed sends and leaves out, instead of the products.
    * - Model/resource fields follow the Laravel resource/model serialization returned by the controller.
    *
    * Possible errors:
@@ -3949,6 +3991,155 @@ export class API {
   }
 
   /**
+   * Get Shop Inventory
+   *
+   * Builds the SDK URL for `GET /shops/{shop_id}/inventory`.
+   * Read endpoint: products, or every variant on its own row, with stock, units sold in 30 days and customers waiting for it.
+   *
+   * @endpoint GET /shops/{shop_id}/inventory
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_PRODUCT_READ (backoffice:product:read)
+   * @permission ShopPermissionRegion::PRODUCTS
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @returns Absolute URL string; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `total` and `rows` (`product_id`, `variant_id`) in the order of the list.
+   * - `products`: the products of these rows with their variants, quantity tiers and category.
+   * - `stock`: per variant, or product without variants: `sold`, `bars` (ten steps of three days), `last_sold`, `quiet`, `waiting`.
+   *   With access to Accounting also `cost` (what one costs, null when nobody told it) and `net` (what a sale brings).
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop not found or inaccessible through the shop access helper.
+   * - 422 validation_error: `rows`, `show`, `sort`, `search`, `categories`, `types`, `statuses`, `only`, `shelf`, `product_id`, `offset` or `limit` failed Laravel validation.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_SHOP_INVENTORY(123);
+   * ```
+   */
+  GET_SHOP_INVENTORY(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/inventory`;
+  }
+
+  /**
+   * Get Shop Inventory Overview
+   *
+   * Builds the SDK URL for `GET /shops/{shop_id}/inventory/overview`.
+   * Read endpoint: the figures above the stock list. They are kept for five minutes; `refresh=true` counts again.
+   *
+   * @endpoint GET /shops/{shop_id}/inventory/overview
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`, `throttle:60,1`
+   * @scope SCOPE_BACKOFFICE_PRODUCT_READ (backoffice:product:read)
+   * @permission ShopPermissionRegion::PRODUCTS
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @returns Absolute URL string; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `total`, `items`, `units` and `values` per currency, which are never added together.
+   * - `shows`: `items` and `products` of every tab, level and look. `steps`: how many items last how long.
+   * - `days` and `sold`: units in stock and units sold per day. `first`: up to five items that run out first.
+   * - `facets`: `categories`, `types`, `statuses` and `only` with their totals, for the filters of the list.
+   * - With access to Accounting also `values[].cost`, `costed` (items with a cost) and `loss` (the item that loses most).
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop not found or inaccessible through the shop access helper.
+   * - 429 too_many_requests: more than 60 requests in a minute.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_SHOP_INVENTORY_OVERVIEW(123);
+   * ```
+   */
+  GET_SHOP_INVENTORY_OVERVIEW(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/inventory/overview`;
+  }
+
+  /**
+   * Set Shop Inventory Costs
+   *
+   * Builds the SDK URL for `PUT /shops/{shop_id}/inventory/costs`.
+   * Write endpoint: sets what one unit costs the shop for up to 250 variants or products, all or none.
+   *
+   * @endpoint PUT /shops/{shop_id}/inventory/costs
+   * @domain api.localhost
+   * @auth Required; signed in to the dashboard. API tokens are refused.
+   * @scope SCOPE_BACKOFFICE_FINANCE_WRITE (backoffice:finance:write)
+   * @permission ShopPermissionRegion::ACCOUNTING
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @returns Absolute URL string; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Request body:
+   * - `costs`: `product_id`, `variant_id` (null without variants) and `cost`; a null `cost` takes it away.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop, product or variant not found, or inaccessible through the shop access helper.
+   * - 422 validation_error: `costs` failed Laravel validation.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.PUT_SHOP_INVENTORY_COSTS(123);
+   * ```
+   */
+  PUT_SHOP_INVENTORY_COSTS(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/inventory/costs`;
+  }
+
+  /**
+   * Get Shop Inventory Product
+   *
+   * Builds the SDK URL for `GET /shops/{shop_id}/inventory/products/{product_id}`.
+   * Read endpoint: stock of one product per day and its five latest changes; `variant_id` narrows both to one variant.
+   *
+   * @endpoint GET /shops/{shop_id}/inventory/products/{product_id}
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_PRODUCT_READ (backoffice:product:read)
+   * @permission ShopPermissionRegion::PRODUCTS
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param product_id - Product identifier from the route path.
+   * @returns Absolute URL string; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `days`: `day` and `units` of the last 30 days and today; null without access to the automation log.
+   * - `changes`: `kind`, `at`, `day`, `change`, `to`, `variant_id` and `actor`, newest first.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop not found or inaccessible through the shop access helper.
+   * - 404 not_found: product or variant not found in this shop.
+   * - 422 validation_error: `variant_id` failed Laravel validation.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_SHOP_INVENTORY_PRODUCT(123, 456);
+   * ```
+   */
+  GET_SHOP_INVENTORY_PRODUCT(shop_id: string | number, product_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/inventory/products/${product_id}`;
+  }
+
+  /**
    * Add virtual item endpoint URL.
    *
    * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
@@ -4192,6 +4383,225 @@ export class API {
     product_id: string | number,
   ) {
     return `${this.selldone_api_url}/shops/${shop_id}/products/${product_id}/admin`;
+  }
+
+  /**
+   * Get Product Overview
+   *
+   * Builds the SDK URL for `GET /shops/{shop_id}/products/{product_id}/overview`.
+   * Read endpoint: what the Overview page of a product shows next to the product itself. Every part can be asked for on its own.
+   *
+   * @method GET
+   * @scope SCOPE_BACKOFFICE_PRODUCT_READ (backoffice:product:read)
+   * @permission ShopPermissionRegion::PRODUCTS
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param product_id - Selldone product identifier from the route path.
+   * @returns Absolute URL string; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Query: `parts[]` (sales, orders, people, type), `days` (1 to 90), `offset` (days back) and `stage` (the orders of one stage).
+   *
+   * Response shape:
+   * - `sales`: `series` and `before` per day (`units`, `views`, `orders`, `paid` by currency), `carts`, `orders`, `buyers`, `returning`, `marks`, `prices`.
+   * - `orders`: `stages` with `count`, `oldest` and `late`, `total`, and the latest `orders`; null for people without access to orders.
+   * - `people`: who waits for stock or a lower price, saved it, or has it in a cart, with the audience `rule` of each group.
+   * - `type`: what only this kind of product has: codes, files, calendar, quotes, subscribers, offers, resellers.
+   * - `partial`: parts that could not be read now.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_PRODUCT_OVERVIEW(123, 456);
+   * ```
+   */
+  GET_PRODUCT_OVERVIEW(shop_id: string | number, product_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/products/${product_id}/overview`;
+  }
+
+  /**
+   * Get Product Subscribers Report
+   *
+   * Builds the SDK URL for `GET /shops/{shop_id}/products/{product_id}/subscribers/report`.
+   * Read endpoint: the figures of a subscription product, without names.
+   *
+   * @method GET
+   * @scope SCOPE_BACKOFFICE_PRODUCT_READ (backoffice:product:read)
+   * @permission ShopPermissionRegion::PRODUCTS
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param product_id - Selldone product identifier from the route path.
+   * @returns Absolute URL string; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape: `report` with today's counts, income by currency and plan, new and left by week and month, the payments
+   * of the next 30 days, how long people stay, and the plans with their prices. Amounts are plan prices, by currency.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_PRODUCT_SUBSCRIBERS_REPORT(123, 456);
+   * ```
+   */
+  GET_PRODUCT_SUBSCRIBERS_REPORT(shop_id: string | number, product_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/products/${product_id}/subscribers/report`;
+  }
+
+  /**
+   * Get Product Subscribers
+   *
+   * Builds the SDK URL for `GET /shops/{shop_id}/products/{product_id}/subscribers`.
+   * Read endpoint: one page of the people who subscribed to a product.
+   *
+   * @method GET
+   * @permission ShopPermissionRegion::ORDERS
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param product_id - Selldone product identifier from the route path.
+   * @returns Absolute URL string; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Query: `group` (active, new, quiet, late, leaving, left, unpaid, all), `plan_id`, `day` (who pays on it), `search`,
+   * `sort` (new, old, next, paid, left), `offset` and `limit` (50 at most).
+   *
+   * Response shape: `subscribers`, `total` of the group, and `counts` of every group.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_PRODUCT_SUBSCRIBERS(123, 456);
+   * ```
+   */
+  GET_PRODUCT_SUBSCRIBERS(shop_id: string | number, product_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/products/${product_id}/subscribers`;
+  }
+
+  /**
+   * Get Product Subscriber
+   *
+   * Builds the SDK URL for `GET /shops/{shop_id}/products/{product_id}/subscribers/{basket_id}`.
+   * Read endpoint: one subscriber with every payment, what each of them gave, and the actions that are possible now.
+   *
+   * @method GET
+   * @permission ShopPermissionRegion::ORDERS
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param product_id - Selldone product identifier from the route path.
+   * @param basket_id - The subscription order.
+   * @returns Absolute URL string; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_PRODUCT_SUBSCRIBER(123, 456, 789);
+   * ```
+   */
+  GET_PRODUCT_SUBSCRIBER(shop_id: string | number, product_id: string | number, basket_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/products/${product_id}/subscribers/${basket_id}`;
+  }
+
+  /**
+   * Change Product Subscriber
+   *
+   * Builds the SDK URL for `POST /shops/{shop_id}/products/{product_id}/subscribers/{basket_id}/{action}`.
+   * Write endpoint: changes the payments of one subscriber at the payment company, or reads their newest state.
+   *
+   * @method POST
+   * @permission ShopPermissionRegion::ORDERS
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param product_id - Selldone product identifier from the route path.
+   * @param basket_id - The subscription order.
+   * @param action - pause, resume, leave (at the end of the paid time), keep (undo it), retry (the failed payment) or read.
+   * @returns Absolute URL string; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Body: `payments` for a pause, how many of them to skip (1 to 12); without it the pause has no end.
+   *
+   * Response shape: the same `subscriber` as the read endpoint, after the change.
+   *
+   * @example
+   * ```ts
+   * const url = API.POST_PRODUCT_SUBSCRIBER_CHANGE(123, 456, 789, "pause");
+   * ```
+   */
+  POST_PRODUCT_SUBSCRIBER_CHANGE(
+    shop_id: string | number,
+    product_id: string | number,
+    basket_id: string | number,
+    action: "pause" | "resume" | "leave" | "keep" | "retry" | "read",
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/products/${product_id}/subscribers/${basket_id}/${action}`;
+  }
+
+  /**
+   * Orders of one product endpoint URL.
+   *
+   * @endpoint GET /shops/{shop_id}/products/{product_id}/orders
+   * @scope SCOPE_BACKOFFICE_PRODUCT_READ (backoffice:product:read)
+   * @permission ShopPermissionRegion::PRODUCTS; without ShopPermissionRegion::ORDERS the answer has only `locked: true`.
+   *
+   * Query: `parts[]` (stages, list, facets, work, period, again, returns), `days` and `offset` of the period, and what the list shows:
+   * `statuses[]`, `stage`, `only[]`, `variants[]`, `plans[]`, `vendors[]`, `source`, `customer`, `changed`, `from`, `to`, `ids[]`,
+   * `search`, `sort`, `asc`, `page`, `per_page`.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_PRODUCT_ORDERS(123, 456);
+   * ```
+   */
+  GET_PRODUCT_ORDERS(shop_id: string | number, product_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/products/${product_id}/orders`;
+  }
+
+  /** The same orders as a file: `format` (xlsx, csv, pdf), `columns[]` and the query of {@link GET_PRODUCT_ORDERS}. */
+  GET_PRODUCT_ORDERS_FILE(shop_id: string | number, product_id: string | number) {
+    return `${this.GET_PRODUCT_ORDERS(shop_id, product_id)}/file`;
+  }
+
+  /** Labels or invoices of paid orders as one PDF: `kind`, `paper` (A4, A5), `items` and `ids[]`. */
+  GET_PRODUCT_ORDERS_PAPERS(shop_id: string | number, product_id: string | number) {
+    return `${this.GET_PRODUCT_ORDERS(shop_id, product_id)}/papers`;
+  }
+
+  /** Sends a code that is typed by hand: `item_id` and `data` with a text for each field of the code. */
+  POST_PRODUCT_ORDER_CODE(shop_id: string | number, product_id: string | number, basket_id: string | number) {
+    return `${this.GET_PRODUCT_ORDERS(shop_id, product_id)}/${basket_id}/code`;
+  }
+
+  /**
+   * Note Hyper Labels
+   *
+   * Builds the SDK URL for `PUT /shops/{shop_id}/products/{product_id}/hyper-labels`.
+   * Write endpoint: remembers which printed Hyper labels hang, with the price on each, and which came down.
+   *
+   * @method PUT
+   * @scope SCOPE_BACKOFFICE_PRODUCT_WRITE (backoffice:product:write)
+   * @permission ShopPermissionRegion::PRODUCTS
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param product_id - Selldone product identifier from the route path.
+   * @returns Absolute URL string; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Body: `labels[]` with `variant_id` (null without variants), `printed`, `price`, `currency` and `copies`.
+   * Response: `labels`, every label that hangs, by variant id or under `product`.
+   */
+  PUT_PRODUCT_HYPER_LABELS(shop_id: string | number, product_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/products/${product_id}/hyper-labels`;
+  }
+
+  /**
+   * Save Product Variants
+   *
+   * Builds the SDK URL for `PUT /shops/{shop_id}/products/{product_id}/variants`.
+   * Write endpoint: changes many variants of one product at once, and their order. Everything is saved, or nothing is.
+   *
+   * @method PUT
+   * @scope SCOPE_BACKOFFICE_PRODUCT_WRITE (backoffice:product:write)
+   * @permission ShopPermissionRegion::PRODUCTS
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param product_id - Selldone product identifier from the route path.
+   * @returns Absolute URL string; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Body: `variants[]` (at most 100) with `id` and only the fields that change, `quantity` with `expected_quantity`,
+   * and `order` with `ids` and `options`.
+   * Response: `product_variants` that changed, `quantity` of the product and `order`; or `conflict` with `conflicts[]`.
+   */
+  PUT_PRODUCT_VARIANTS(shop_id: string | number, product_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/products/${product_id}/variants`;
   }
 
   /**
@@ -13030,6 +13440,36 @@ export class API {
   }
 
   /**
+   * Endpoint of the products that show a page inside their own product page.
+   *
+   * GET lists them (`show`: `shown` or `other`, `search`, `offset`, `limit`); POST gives the page to more products
+   * (`categories`, `products`, `replace`, `augment`).
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_SHOP_PAGE_PRODUCTS(123, 111);
+   * ```
+   */
+  GET_SHOP_PAGE_PRODUCTS(shop_id: string | number, page_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/pages/${page_id}/products`;
+  }
+
+  /**
+   * Endpoint of the categories of a shop with how many of their products show a page.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_SHOP_PAGE_PRODUCT_CATEGORIES(123, 111);
+   * ```
+   */
+  GET_SHOP_PAGE_PRODUCT_CATEGORIES(
+    shop_id: string | number,
+    page_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/pages/${page_id}/products/categories`;
+  }
+
+  /**
    * Page data endpoint URL.
    *
    * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
@@ -15857,122 +16297,7 @@ export class API {
     return `${this.selldone_api_url}/accounts/${account_number}/shops`;
   }
 
-  //―――――――――――――――――――――― Application Builder > Android ――――――――――――――――――――
-
-  /**
-   * Application android endpoint URL.
-   *
-   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
-   * Read endpoint.
-   * Backend method uses access helper(s): `hasShopAccess`.
-   *
-   * @endpoint GET /shops/{shop_id}/native/android
-   * @domain api.localhost
-   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
-   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
-   * @scope SCOPE_BACKOFFICE_PRODUCT_WRITE (backoffice:product:write)
-   * @permission None found in matched controller method by static inspection.
-   *
-   * @param shop_id - Selldone shop identifier from the route path.
-   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
-   *
-   * Response shape:
-   * - Backend response arrays in `NativeAppController::api_getBuildAndroidApp` expose observed keys including `application`.
-   * - Model/resource fields follow the Laravel resource/model serialization returned by the controller.
-   *
-   * Possible errors:
-   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
-   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
-   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
-   * - Backend ErrorCodes observed: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()`, `ErrorCodes::NOT_FOUND_SHOP_ERROR()`, `ErrorCodes::NOT_FOUND_NATIVE_APP_ERROR()`.
-   * - 5xx server_error: unexpected backend failure.
-   *
-   * @example
-   * ```ts
-   * const url = API.GET_APPLICATION_ANDROID(123);
-   * ```
-   */
-  GET_APPLICATION_ANDROID(shop_id: string | number) {
-    return `${this.selldone_api_url}/shops/${shop_id}/native/android`;
-  }
-
-  /**
-   * Build application android endpoint URL.
-   *
-   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
-   * Write/action endpoint; may create records, upload files, or trigger backend actions depending on request body.
-   * Backend method uses access helper(s): `hasShopAccess`.
-   * Backend request validation is implemented in the matched controller/form request; send only fields accepted by that backend validator.
-   *
-   * @endpoint POST /shops/{shop_id}/native/android
-   * @domain api.localhost
-   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
-   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
-   * @scope SCOPE_BACKOFFICE_PRODUCT_WRITE (backoffice:product:write)
-   * @permission None found in matched controller method by static inspection.
-   *
-   * @param shop_id - Selldone shop identifier from the route path.
-   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
-   *
-   * Response shape:
-   * - Backend response arrays in `NativeAppController::api_requestBuildAndroidApp` expose observed keys including `package`, `version_code`, `version_name`, `app_name`, `app_title`, `splash_title`, `splash_message`, `splash_color`, `splash_dark`, `sign_mode`, `app_icon`, `splash_image`, `keystore`, `keystore_password`, `keystore_alias`, `alias_password`, `base_uri`, `timeout`, `headers`, `Authorization`, `name`, `contents`, `filename`, `query`.
-   * - Model/resource fields follow the Laravel resource/model serialization returned by the controller.
-   *
-   * Possible errors:
-   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
-   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
-   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
-   * - 422 validation_error: Laravel validator rejects request body/query fields.
-   * - Backend ErrorCodes observed: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()`, `ErrorCodes::NOT_FOUND_SHOP_ERROR()`, `ErrorCodes::APPLICATION_BUILD_INVALID_MIN_VERSION()`, `ErrorCodes::BAD_FILE_FORMAT_ERROR()`, `ErrorCodes::NOT_FOUND_NATIVE_APP_ERROR()`, `ErrorCodes::INTERNAL_SERVERS_ERROR()`.
-   * - 5xx server_error: unexpected backend failure.
-   *
-   * @example
-   * ```ts
-   * const url = API.POST_BUILD_APPLICATION_ANDROID(123);
-   * ```
-   */
-  POST_BUILD_APPLICATION_ANDROID(shop_id: string | number) {
-    return `${this.selldone_api_url}/shops/${shop_id}/native/android`;
-  }
-
-  /**
-   * Application android state endpoint URL.
-   *
-   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
-   * Read endpoint.
-   * Backend method uses access helper(s): `hasShopAccess`.
-   *
-   * @endpoint GET /shops/{shop_id}/native/android/state
-   * @domain api.localhost
-   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
-   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
-   * @scope SCOPE_BACKOFFICE_PRODUCT_WRITE (backoffice:product:write)
-   * @permission None found in matched controller method by static inspection.
-   *
-   * @param shop_id - Selldone shop identifier from the route path.
-   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
-   *
-   * Response shape:
-   * - Backend response arrays in `NativeAppController::api_getAndroidBuiltInfo` expose observed keys including `pending`, `app`, `builder_response`, `exception`.
-   * - Model/resource fields follow the Laravel resource/model serialization returned by the controller.
-   *
-   * Possible errors:
-   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
-   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
-   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
-   * - Backend ErrorCodes observed: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()`, `ErrorCodes::NOT_FOUND_SHOP_ERROR()`.
-   * - 5xx server_error: unexpected backend failure.
-   *
-   * @example
-   * ```ts
-   * const url = API.GET_APPLICATION_ANDROID_STATE(123);
-   * ```
-   */
-  GET_APPLICATION_ANDROID_STATE(shop_id: string | number) {
-    return `${this.selldone_api_url}/shops/${shop_id}/native/android/state`;
-  }
-
-  //―――――――――――――――――――――― Application Builder > iOS ――――――――――――――――――――
+  //―――――――――――――――――――――― Web app > Start screens of iPhone and iPad ――――――――――――――――――――
   /**
    * Application IOS image endpoint URL.
    *
@@ -19637,6 +19962,165 @@ export class API {
   }
 
   /**
+   * Campaigns overview endpoint URL.
+   *
+   * Figures of the last 7, 30 or 90 days (`days` query) compared with the period before, campaigns per status, the
+   * campaign every visitor sees now, and the campaigns that need the merchant's attention.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Read endpoint.
+   * Backend method uses access helper(s): `hasShopAccess`, `readShopAccess`.
+   *
+   * @endpoint GET /shops/{shop_id}/campaigns/overview
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_SHOP_WRITE (backoffice:shop:write)
+   * @permission ShopPermissionRegion::MARKETING
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `CampaignController::api_getShopCampaignsOverview` returns `period`, `counts`, `current`, `previous`, `live`, `defaults`, `attention`. Sales are one amount per currency.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
+   * - 422 validation_error: `days` is not 7, 30 or 90.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_CAMPAIGNS_OVERVIEW(123);
+   * ```
+   */
+  GET_CAMPAIGNS_OVERVIEW(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/campaigns/overview`;
+  }
+
+  /**
+   * Campaign insights endpoint URL.
+   *
+   * What the campaign's Overview shows besides its counters: every recorded day, the shop's other campaigns to
+   * compare with, the default campaigns with their dates, and the latest orders.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Read endpoint.
+   * Backend method uses access helper(s): `hasShopAccess`, `readShopAccess`.
+   *
+   * @endpoint GET /shops/{shop_id}/campaigns/{campaign_id}/insights
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_SHOP_WRITE (backoffice:shop:write)
+   * @permission ShopPermissionRegion::MARKETING
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param campaign_id - Campaign identifier from the route path.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `CampaignController::api_getShopCampaignInsights` returns `daily`, `others`, `runs`, `defaults`, `latest_orders`. Sales are one amount per currency. `latest_orders` is null without access to orders.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop/campaign not found or inaccessible through the shop access helper.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_CAMPAIGN_INSIGHTS(123, 456);
+   * ```
+   */
+  GET_CAMPAIGN_INSIGHTS(shop_id: string | number, campaign_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/campaigns/${campaign_id}/insights`;
+  }
+
+  /**
+   * Campaign finance endpoint URL.
+   *
+   * What the campaign's Finance tab shows besides its counters: every recorded day, and the money of its orders per
+   * currency.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Read endpoint.
+   * Backend method uses access helper(s): `hasShopAccess`, `readShopAccess`.
+   *
+   * @endpoint GET /shops/{shop_id}/campaigns/{campaign_id}/finance
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_SHOP_WRITE (backoffice:shop:write)
+   * @permission ShopPermissionRegion::MARKETING
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param campaign_id - Campaign identifier from the route path.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `CampaignController::api_getShopCampaignFinance` returns `daily` (`date`, `sessions`, `orders`, `sales` per currency) and `orders`: `currencies` with discounts, shipping, tax, refunds, order sizes and cash on delivery, `links` with the paid orders of each link, `days` with the paid orders of each day and the links they came from, `to_collect` and `refunds`. `orders` is null without access to orders.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop/campaign not found or inaccessible through the shop access helper.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_CAMPAIGN_FINANCE(123, 456);
+   * ```
+   */
+  GET_CAMPAIGN_FINANCE(shop_id: string | number, campaign_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/campaigns/${campaign_id}/finance`;
+  }
+
+  /**
+   * Campaign orders endpoint URL.
+   *
+   * The orders one campaign brought, online and in store: searched, filtered, sorted and in pages, with the summary of
+   * the whole campaign when it is asked for.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Read endpoint.
+   * Backend method uses access helper(s): `hasShopAccess`, `readShopAccess`.
+   *
+   * @endpoint GET /shops/{shop_id}/campaigns/{campaign_id}/orders
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_SHOP_WRITE (backoffice:shop:write), SCOPE_BACKOFFICE_ORDER_READ (backoffice:order:read)
+   * @permission ShopPermissionRegion::MARKETING, ShopPermissionRegion::ORDERS
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param campaign_id - Campaign identifier from the route path.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `CampaignOrdersController::api_getShopCampaignOrders` returns `orders`, `total` and, with `summary=true`, `summary`: orders per `stages` and `links`, `buyers` (new and returning) and `products`. Buyers are named only with access to customers.
+   *
+   * Query parameters:
+   * - `search`, `link_id` (0 is no link), `stage`, `status` (Payed, COD, Canceled), `buyers` (new, returning), `day` (UTC, YYYY-MM-DD), `sort` (newest, oldest, largest), `offset`, `limit` (up to 200), `summary` (true).
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop/campaign not found or inaccessible through the shop access helper.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_CAMPAIGN_ORDERS(123, 456);
+   * ```
+   */
+  GET_CAMPAIGN_ORDERS(shop_id: string | number, campaign_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/campaigns/${campaign_id}/orders`;
+  }
+
+  /**
    * Add campaign endpoint URL.
    *
    * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
@@ -19879,6 +20363,92 @@ export class API {
   }
 
   /**
+   * Pages of the campaign links endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Read endpoint; title, picture, text and state of every page the links of a campaign open.
+   * Backend method uses access helper(s): `hasShopAccess`, `readShopAccess`.
+   *
+   * @endpoint GET /shops/{shop_id}/campaigns/{campaign_id}/links/pages
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_SHOP_WRITE (backoffice:shop:write)
+   * @permission ShopPermissionRegion::MARKETING
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param campaign_id - campaign_id route parameter identifier.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - Backend response arrays in `CampaignController::api_getCampaignLinkPages` expose observed keys including `pages`.
+   * - Model/resource fields follow the Laravel resource/model serialization returned by the controller.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
+   * - Backend ErrorCodes observed: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()`, `ErrorCodes::NOT_FOUND_SHOP_ERROR()`, `ErrorCodes::NOT_FOUND_SHOP_CAMPAIGN_ERROR()`.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_CAMPAIGN_LINK_PAGES(123, 123);
+   * ```
+   */
+  GET_CAMPAIGN_LINK_PAGES(
+    shop_id: string | number,
+    campaign_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/campaigns/${campaign_id}/links/pages`;
+  }
+
+  /**
+   * Edit campaign link endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Write endpoint; edits the page a link opens and, while the link has no visits, its label. Omitted keys keep their value.
+   * Backend method uses access helper(s): `hasShopAccess`, `writeShopAccess`.
+   * Body: `page` (a path or an address of the shop, null for the campaign's own page), `all_links` (true gives the page to every link of the campaign), `content` (the label).
+   *
+   * @endpoint PUT /shops/{shop_id}/campaigns/{campaign_id}/links/{link_id}
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_SHOP_WRITE (backoffice:shop:write)
+   * @permission ShopPermissionRegion::MARKETING
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param campaign_id - campaign_id route parameter identifier.
+   * @param link_id - link_id route parameter identifier.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - Backend response arrays in `CampaignController::api_editCampaignLink` expose observed keys including `success`, `link`.
+   * - Model/resource fields follow the Laravel resource/model serialization returned by the controller.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
+   * - 422 validation_error: Laravel validator rejects request body/query fields.
+   * - Backend ErrorCodes observed: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()`, `ErrorCodes::NOT_FOUND_SHOP_ERROR()`, `ErrorCodes::NOT_FOUND_SHOP_CAMPAIGN_ERROR()`, `ErrorCodes::NOT_FOUND_CAMPAIGN_LINK_ERROR()`.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.PUT_EDIT_CAMPAIGN_LINK(123, 123, 123);
+   * ```
+   */
+  PUT_EDIT_CAMPAIGN_LINK(
+    shop_id: string | number,
+    campaign_id: string | number,
+    link_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/campaigns/${campaign_id}/links/${link_id}`;
+  }
+
+  /**
    * Campaign link endpoint URL.
    *
    * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
@@ -19959,6 +20529,45 @@ export class API {
    */
   GET_AFFILIATES(shop_id: string | number) {
     return `${this.selldone_api_url}/shops/${shop_id}/affiliates`;
+  }
+
+  /**
+   * Affiliates overview endpoint URL.
+   *
+   * Orders, sales and commission of the chosen days (`from` and `to` query, `YYYY-MM-DD`) compared with the same number
+   * of days before, partners per state, the best partners, and what needs the merchant's attention.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Read endpoint.
+   * Backend method uses access helper(s): `shopAccessDenial`, `readShopAccess`.
+   *
+   * @endpoint GET /shops/{shop_id}/affiliates/overview
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_SHOP_WRITE (backoffice:shop:write)
+   * @permission ShopPermissionRegion::MARKETING
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `AffiliateController::api_getShopAffiliatesOverview` returns `period`, `counts`, `current`, `previous`, `daily`, `top`, `flow`, `attention`. Sales and commission are one amount per currency.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
+   * - 422 validation_error: `from` or `to` is not a `YYYY-MM-DD` date, or `to` is before `from`.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_AFFILIATES_OVERVIEW(123);
+   * ```
+   */
+  GET_AFFILIATES_OVERVIEW(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/affiliates/overview`;
   }
 
   /**
@@ -20082,10 +20691,124 @@ export class API {
   }
 
   /**
-   * Affiliate orders endpoint URL.
+   * Affiliate insights endpoint URL: how one partner did in a period, what waits for approval and what is owed.
    *
    * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
    * Read endpoint.
+   * Backend method uses access helper(s): `hasShopAccess`, `readShopAccess`.
+   *
+   * @endpoint GET /shops/{shop_id}/affiliates/{affiliate_id}/insights
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_SHOP_WRITE (backoffice:shop:write)
+   * @permission ShopPermissionRegion::MARKETING
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param affiliate_id - Affiliate identifier used by the route.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `AffiliateController::api_getShopAffiliateInsights` returns `period`, `current`, `previous`, `daily`, `devices`, `countries`, `others`, `waiting`, `balance`, `payments`, `products`, `customers`, `times`, `ever`. Sales are one amount per currency.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
+   * - Backend ErrorCodes observed: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()`, `ErrorCodes::NOT_FOUND_SHOP_ERROR()`, `ErrorCodes::NOT_FOUND_SHOP_AFFILIATE_ERROR()`.
+   * - 422 validation_error: `from` or `to` is not a `YYYY-MM-DD` date, or `to` is before `from`.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_AFFILIATE_INSIGHTS(123, 888);
+   * ```
+   */
+  GET_AFFILIATE_INSIGHTS(shop_id: string | number, affiliate_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/affiliates/${affiliate_id}/insights`;
+  }
+
+  /**
+   * Affiliate settings endpoint URL: what the settings of one partner depend on.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Read endpoint.
+   * Backend method uses access helper(s): `hasShopAccess`, `readShopAccess`.
+   *
+   * @endpoint GET /shops/{shop_id}/affiliates/{affiliate_id}/settings
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_SHOP_WRITE (backoffice:shop:write)
+   * @permission ShopPermissionRegion::MARKETING
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param affiliate_id - Affiliate identifier used by the route.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `AffiliateController::api_getShopAffiliateSettings` returns `recent` (last 30 days), `waiting`, `catalog`, `samples`, `chosen`, `direct`, `clusters`, `affiliates`. The settings themselves come from {@link GET_AFFILIATE_INFO}.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
+   * - Backend ErrorCodes observed: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()`, `ErrorCodes::NOT_FOUND_SHOP_ERROR()`, `ErrorCodes::NOT_FOUND_SHOP_AFFILIATE_ERROR()`.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_AFFILIATE_SETTINGS(123, 888);
+   * ```
+   */
+  GET_AFFILIATE_SETTINGS(shop_id: string | number, affiliate_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/affiliates/${affiliate_id}/settings`;
+  }
+
+  /**
+   * Affiliate products endpoint URL: the products that count for one partner, with the commission set on each.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Read endpoint.
+   * Backend method uses access helper(s): `hasShopAccess`, `readShopAccess`.
+   *
+   * @endpoint GET /shops/{shop_id}/affiliates/{affiliate_id}/products
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_SHOP_WRITE (backoffice:shop:write)
+   * @permission ShopPermissionRegion::MARKETING
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param affiliate_id - Affiliate identifier used by the route.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `AffiliateController::api_getShopAffiliateProducts` returns `total`, `without` (how many earn nothing), and `products`: those that earn something first.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
+   * - Backend ErrorCodes observed: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()`, `ErrorCodes::NOT_FOUND_SHOP_ERROR()`, `ErrorCodes::NOT_FOUND_SHOP_AFFILIATE_ERROR()`.
+   * - 422 validation_error: `without` is not a boolean, `offset` is negative, or `limit` is not 1 to 100.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_AFFILIATE_PRODUCTS(123, 888);
+   * ```
+   */
+  GET_AFFILIATE_PRODUCTS(shop_id: string | number, affiliate_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/affiliates/${affiliate_id}/products`;
+  }
+
+  /**
+   * Affiliate orders endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Read endpoint. Filters: `status`, `delivery`, `search` (order number), `from` + `to` (YYYY-MM-DD); `sortBy=total` compares the order totals.
+   * `details=1` adds what each order earned and why, and a `summary` for the chosen days.
    * Backend method uses access helper(s): `hasShopAccess`, `readShopAccess`.
    *
    * @endpoint GET /shops/{shop_id}/affiliates/{affiliate_id}/orders
@@ -20100,7 +20823,7 @@ export class API {
    * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
    *
    * Response shape:
-   * - Backend response arrays in `AffiliateOrdersController::api_getShopAffiliateOrders` expose observed keys including `error`, `affiliate_orders`, `total`.
+   * - Backend response arrays in `AffiliateOrdersController::api_getShopAffiliateOrders` expose observed keys including `error`, `affiliate_orders` (each with `delivery`), `total`, and `summary` with `details=1`.
    * - Model/resource fields follow the Laravel resource/model serialization returned by the controller.
    *
    * Possible errors:
@@ -20206,6 +20929,92 @@ export class API {
   }
 
   /**
+   * Accept affiliate orders endpoint URL.
+   *
+   * Accepts the pending commission of up to 100 orders of one partner (`ids` body) and adds it to their balance.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Write/action endpoint.
+   * Backend method uses access helper(s): `shopAccessDenial`, `writeShopAccess`.
+   *
+   * @endpoint POST /shops/{shop_id}/affiliates/{affiliate_id}/orders/accept
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_SHOP_WRITE (backoffice:shop:write)
+   * @permission ShopPermissionRegion::MARKETING
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param affiliate_id - Affiliate identifier used by the route.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `AffiliateOrdersController::api_acceptAffiliateOrders` returns `success`, the accepted `ids` and the partner's new `balance`. Orders that are no longer pending are left out of `ids`.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
+   * - 422 validation_error: `ids` is missing, empty or longer than 100.
+   * - Backend ErrorCodes observed: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()`, `ErrorCodes::NOT_FOUND_SHOP_ERROR()`, `ErrorCodes::NOT_FOUND_SHOP_AFFILIATE_ERROR()`.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.POST_ACCEPT_AFFILIATE_ORDERS(123, 888);
+   * ```
+   */
+  POST_ACCEPT_AFFILIATE_ORDERS(
+    shop_id: string | number,
+    affiliate_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/affiliates/${affiliate_id}/orders/accept`;
+  }
+
+  /**
+   * Reject affiliate orders endpoint URL.
+   *
+   * Rejects the pending commission of up to 100 orders of one partner (`ids` body); their balance stays the same.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Write/action endpoint.
+   * Backend method uses access helper(s): `shopAccessDenial`, `writeShopAccess`.
+   *
+   * @endpoint POST /shops/{shop_id}/affiliates/{affiliate_id}/orders/reject
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_SHOP_WRITE (backoffice:shop:write)
+   * @permission ShopPermissionRegion::MARKETING
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param affiliate_id - Affiliate identifier used by the route.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `AffiliateOrdersController::api_rejectAffiliateOrders` returns `success`, the rejected `ids` and the partner's `balance`. Orders that are no longer pending are left out of `ids`.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
+   * - 422 validation_error: `ids` is missing, empty or longer than 100.
+   * - Backend ErrorCodes observed: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()`, `ErrorCodes::NOT_FOUND_SHOP_ERROR()`, `ErrorCodes::NOT_FOUND_SHOP_AFFILIATE_ERROR()`.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.POST_REJECT_AFFILIATE_ORDERS(123, 888);
+   * ```
+   */
+  POST_REJECT_AFFILIATE_ORDERS(
+    shop_id: string | number,
+    affiliate_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/affiliates/${affiliate_id}/orders/reject`;
+  }
+
+  /**
    * Affiliate payment endpoint URL.
    *
    * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
@@ -20267,7 +21076,8 @@ export class API {
    * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
    *
    * Response shape:
-   * - Backend response arrays in `AffiliatePaymentsController::api_getShopAffiliatePayments` expose observed keys including `error`, `affiliate_payments`, `total`.
+   * - `AffiliatePaymentsController::api_getShopAffiliatePayments` returns `affiliate_payments`, `total` and `paid`, the sum of all payments that match `from`, `to` and `search`.
+   * - With `details=1` every payment tells how it adds up, and `summary` holds the figures above the list.
    * - Model/resource fields follow the Laravel resource/model serialization returned by the controller.
    *
    * Possible errors:
@@ -20287,6 +21097,95 @@ export class API {
     affiliate_id: string | number,
   ) {
     return `${this.selldone_api_url}/shops/${shop_id}/affiliates/${affiliate_id}/payments`;
+  }
+
+  /**
+   * Edit affiliate payment endpoint URL.
+   *
+   * Changes or clears the note of a recorded payment (`note` body). The amount and the date never change.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Write/action endpoint.
+   * Backend method uses access helper(s): `shopAccessDenial`, `writeShopAccess`.
+   *
+   * @endpoint PUT /shops/{shop_id}/affiliates/{affiliate_id}/payments/{payment_id}
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_SHOP_WRITE (backoffice:shop:write)
+   * @permission ShopPermissionRegion::MARKETING
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param affiliate_id - Affiliate identifier used by the route.
+   * @param payment_id - Payment of this affiliate.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `AffiliatePaymentsController::api_editAffiliatePayment` returns `success` and the stored `note`.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
+   * - 422 validation_error: `note` is longer than 255 characters.
+   * - Backend ErrorCodes observed: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()`, `ErrorCodes::NOT_FOUND_SHOP_ERROR()`, `ErrorCodes::AFFILIATE_PAYMENT_NOT_FOUND_ERROR()`.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.PUT_AFFILIATE_PAYMENT(123, 888, 12);
+   * ```
+   */
+  PUT_AFFILIATE_PAYMENT(
+    shop_id: string | number,
+    affiliate_id: string | number,
+    payment_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/affiliates/${affiliate_id}/payments/${payment_id}`;
+  }
+
+  /**
+   * Undo affiliate payment endpoint URL.
+   *
+   * Removes the newest payment of one partner, up to 24 hours after it was recorded; its amount goes back to the balance.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Write/action endpoint.
+   * Backend method uses access helper(s): `shopAccessDenial`, `writeShopAccess`.
+   *
+   * @endpoint DELETE /shops/{shop_id}/affiliates/{affiliate_id}/payments/{payment_id}
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_SHOP_WRITE (backoffice:shop:write)
+   * @permission ShopPermissionRegion::MARKETING
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param affiliate_id - Affiliate identifier used by the route.
+   * @param payment_id - Payment of this affiliate.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `AffiliatePaymentsController::api_undoAffiliatePayment` returns `success` and the updated `affiliate`.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
+   * - Backend ErrorCodes observed: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()`, `ErrorCodes::NOT_FOUND_SHOP_ERROR()`, `ErrorCodes::NOT_FOUND_SHOP_AFFILIATE_ERROR()`, `ErrorCodes::AFFILIATE_PAYMENT_NOT_FOUND_ERROR()`, `ErrorCodes::ONLY_NEWEST_AFFILIATE_PAYMENT_CAN_BE_UNDONE_WITHIN_24_HOURS_ERROR()`.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.DELETE_AFFILIATE_PAYMENT(123, 888, 12);
+   * ```
+   */
+  DELETE_AFFILIATE_PAYMENT(
+    shop_id: string | number,
+    affiliate_id: string | number,
+    payment_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/affiliates/${affiliate_id}/payments/${payment_id}`;
   }
 
   /**
@@ -20332,6 +21231,50 @@ export class API {
     render: "excel" | "csv" | "pdf",
   ) {
     return `${this.selldone_api_url}/shops/${shop_id}/affiliates/${affiliate_id}/export/orders/${render}`;
+  }
+
+  /**
+   * Export affiliate payments endpoint URL.
+   *
+   * The payments between `start` and `end` (query), with what was owed before and left after each one.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Read endpoint.
+   * Backend method uses access helper(s): `shopAccessDenial`, `readShopAccess`.
+   *
+   * @endpoint GET /shops/{shop_id}/affiliates/{affiliate_id}/export/payments/{render}
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_SHOP_WRITE (backoffice:shop:write)
+   * @permission ShopPermissionRegion::MARKETING
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param affiliate_id - Affiliate identifier used by the route.
+   * @param render - File format.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `AffiliateExportController::exportAffiliatePayments` sends the file itself.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
+   * - Backend ErrorCodes observed: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()`, `ErrorCodes::NOT_FOUND_SHOP_ERROR()`, `ErrorCodes::NOT_FOUND_SHOP_AFFILIATE_ERROR()`.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_EXPORT_AFFILIATE_PAYMENTS(123, 888, "pdf");
+   * ```
+   */
+  GET_EXPORT_AFFILIATE_PAYMENTS(
+    shop_id: string | number,
+    affiliate_id: string | number,
+    render: "excel" | "csv" | "pdf",
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/affiliates/${affiliate_id}/export/payments/${render}`;
   }
 
   //―――――――――――――――――――――― Shop > email ――――――――――――――――――――
@@ -20662,6 +21605,8 @@ export class API {
    * Write/action endpoint; may create records, upload files, or trigger backend actions depending on request body.
    * Backend method uses access helper(s): `hasShopAccess`, `writeShopAccess`.
    *
+   * Optional body: `message` (up to 500 characters) for the reviewer, or `remind` to ask the reviewer once more, at most once a day.
+   *
    * @endpoint POST /shops/{shop_id}/emails/{email_id}/send
    * @domain api.localhost
    * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
@@ -20697,7 +21642,8 @@ export class API {
    * Test email endpoint URL.
    *
    * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
-   * Sends the saved campaign subject (prefixed `[Test] `) and HTML only to the signed-in account email through the shop's mail service; no request body.
+   * Sends the saved email subject (prefixed `[Test] `) and HTML through the shop's mail service to the signed-in account, or to the reviewer of the shop's marketing emails.
+   * Optional body: `to` (`me` or `reviewer`) and `customer_id`, whose name and products the test shows.
    * Does not charge the wallet, change counters, recipients, tracking or approval. Limited to 5 tests per campaign per hour, shared by the shop's team.
    * Backend method uses access helper(s): `hasShopAccess`, `writeShopAccess`.
    *
@@ -20732,6 +21678,31 @@ export class API {
     return `${this.selldone_api_url}/shops/${shop_id}/emails/${email_id}/test`;
   }
 
+  /**
+   * Email writing help endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Selldone AI answers with text for a marketing email and saves nothing. Uses the shop owner's AI credit.
+   * Body: `task` (`draft`, `rewrite`, `subjects` or `picture`), optional `language`, and by task: `prompt`; `action`
+   * (`shorter`, `warmer`, `spelling`, `translate`), `title` and `text`; `text` and `subject`; `image` (URL).
+   *
+   * @endpoint POST /shops/{shop_id}/emails/ai
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @scope SCOPE_BACKOFFICE_SHOP_WRITE (backoffice:shop:write)
+   * @permission ShopPermissionRegion::MARKETING
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @returns Absolute URL string. Response by task: `{ draft }`, `{ title, text }`, `{ subjects }` or `{ text }`.
+   *
+   * @example
+   * ```ts
+   * const url = API.POST_SHOP_EMAIL_AI(123);
+   * ```
+   */
+  POST_SHOP_EMAIL_AI(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/emails/ai`;
+  }
   /**
    * Cancel email endpoint URL.
    *
@@ -20921,7 +21892,7 @@ export class API {
    *
    * @param shop_id - Selldone shop identifier from the route path.
    * @param campaign_id - campaign_id route parameter identifier.
-   * @param type - Endpoint type discriminator passed as a route segment.
+   * @param type - The picture to replace: `image` or `bg` of the pop-up, or `banner` for the banner background.
    * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
    *
    * Response shape:
@@ -20938,13 +21909,13 @@ export class API {
    *
    * @example
    * ```ts
-   * const url = API.POST_UPLOAD_CAMPAIGN_NOTIFICATION_IMAGE(123, 123, "cover");
+   * const url = API.POST_UPLOAD_CAMPAIGN_NOTIFICATION_IMAGE(123, 123, "banner");
    * ```
    */
   POST_UPLOAD_CAMPAIGN_NOTIFICATION_IMAGE(
     shop_id: string | number,
     campaign_id: string | number,
-    type: "image" | "bg",
+    type: "image" | "bg" | "banner",
   ) {
     return `${this.selldone_api_url}/shops/${shop_id}/campaigns/${campaign_id}/notification/upload/${type}`;
   }
@@ -21099,6 +22070,10 @@ export class API {
    *
    * Response shape:
    * - Backend response arrays in `StatisticController::api_getUserActivitiesByTime` expose observed keys including `hour`, `day`, `add_baskets`, `remove_baskets`, `products_views`, `buys`, `timeline`.
+   * - `?by=day&days=1..400`: the daily numbers of the shop, `{by, today, from, first_day, days, timezone, rows[]}`. A row has the keys of one `data` row of `GET_MY_SHOP_INFO`, oldest first; a missing day is not known, not zero.
+   * - `?by=orders&days=7..365&offset=&utc_offset=<minutes>`: orders in time, `{hours[7][24], so_far, placed[], delivered[], open_at_start, delivery, first_step, sent, returns, queue[], stages[], finished, before, notes[]}`. Also needs ShopPermissionRegion::ORDERS; `returns` is null without LOGISTIC.
+   * - `?by=products&days=1..365&offset=&currency=USD`: at most 8 best sellers by order value, `{currency, revenue, units, previous, items[], low_stock[]}`. Also needs ShopPermissionRegion::PRODUCTS.
+   * - `?by=buyers&days=1..400&offset=`: different people who ordered in the period, `{by, from, to, today, days, total, first, again, finished{}, before{}, rows[]}`. `rows` are the buyers of each of the last 400 days, or since the shop began. Also needs ShopPermissionRegion::CUSTOMERS.
    * - Model/resource fields follow the Laravel resource/model serialization returned by the controller.
    *
    * Possible errors:
@@ -21239,6 +22214,68 @@ export class API {
     contact_id: string | number,
   ) {
     return `${this.selldone_api_url}/shops/${shop_id}/contacts/${contact_id}/customer-context`;
+  }
+
+  /** One conversation with the private team notes and the tasks made from it. */
+  GET_SHOP_CONTACT(shop_id: string | number, contact_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/contacts/${contact_id}`;
+  }
+
+  /** Support numbers of the last 30 days, the team, saved replies, FAQ and what this person may do. */
+  GET_SHOP_CONTACT_DESK(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/contacts/desk`;
+  }
+
+  /** Visitors on the store now, customers with the chat open, and the live channel of the team. */
+  GET_SHOP_CONTACT_LIVE(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/contacts/live`;
+  }
+
+  /** Lets a socket (`socket_id`) into the live channel of the team. */
+  GET_SHOP_CONTACT_LIVE_AUTH(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/contacts/live/auth`;
+  }
+
+  /** Discount codes, coupons and gift cards that can go into an answer now. */
+  GET_SHOP_CONTACT_GIFTS(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/contacts/gifts`;
+  }
+
+  /** Who handles the conversation: `officer_id`, or null for nobody. */
+  PUT_SHOP_CONTACT_OFFICER(
+    shop_id: string | number,
+    contact_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/contacts/${contact_id}/officer`;
+  }
+
+  /** Bring a deleted conversation back. */
+  POST_SHOP_CONTACT_RESTORE(
+    shop_id: string | number,
+    contact_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/contacts/${contact_id}/restore`;
+  }
+
+  /** Suggested answer, optionally with a `wish`. Nothing is sent to the customer; it uses AI credits. */
+  POST_SHOP_CONTACT_DRAFT(
+    shop_id: string | number,
+    contact_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/contacts/${contact_id}/draft`;
+  }
+
+  /** Save a reply text for the team: `title` and `message`. */
+  POST_SHOP_CONTACT_SAVED_REPLY(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/contacts/replies`;
+  }
+
+  /** Change or delete one saved reply. */
+  SHOP_CONTACT_SAVED_REPLY(
+    shop_id: string | number,
+    reply_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/contacts/replies/${reply_id}`;
   }
 
   /**
@@ -22279,6 +23316,22 @@ export class API {
    */
   PUT_SHOP_CAPTCHA(shop_id: string | number) {
     return `${this.selldone_api_url}/shops/${shop_id}/captcha`;
+  }
+
+  /**
+   * Builds the URL to try CAPTCHA keys before customers meet them (POST). Saves nothing.
+   *
+   * Body: `provider`, `token` (from the provider's widget, solved with the site key) and `secret` (omit it to try the
+   * stored key of the same provider). Response: `success` and `failure`, which is null, `secret` (wrong secret key),
+   * `keys` (the site and secret key don't belong together) or `retry` (the provider gave no usable answer).
+   *
+   * @example
+   * ```ts
+   * const url = API.POST_SHOP_CAPTCHA_TEST(123);
+   * ```
+   */
+  POST_SHOP_CAPTCHA_TEST(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/captcha/test`;
   }
 
   /**
@@ -23816,11 +24869,12 @@ export class API {
   }
 
   /**
-   * Saved audiences endpoint URL (Email marketing › Audiences).
+   * Customer segments endpoint URL (Marketing › Segments; also the saved audiences of email campaigns).
    *
    * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
-   * GET lists saved audiences with their reachable count, campaigns using them and the shop reach summary;
-   * POST creates an audience from `name` and targeting rules `filters` ({"v":2,"groups":[...]}).
+   * GET lists the segments with their size, daily trend, last activity, campaigns and the shop reach summary;
+   * POST creates one from `name`, `kind` (auto|hand), `icon`, `tags`, `keep_members`, `copy_members_of` and
+   * targeting rules `filters` ({"v":2,"groups":[...]}).
    *
    * @endpoint GET|POST /shops/{shop_id}/audiences
    * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
@@ -23840,10 +24894,11 @@ export class API {
   }
 
   /**
-   * One saved audience endpoint URL.
+   * One customer segment endpoint URL.
    *
    * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
-   * GET returns the audience and the campaigns using it; PUT partially updates `name` and/or `filters`
+   * GET returns the segment, its size and the campaigns using it; PUT updates only the sent keys of `name`, `icon`,
+   * `tags`, `keep_members` and `filters`
    * (new rules are copied to campaigns that use it and have not started sending); DELETE removes it and
    * keeps each campaign's copy of the rules.
    *
@@ -23870,7 +24925,8 @@ export class API {
    *
    * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
    * Counts who `filters` (rules v2 or the legacy list) reach now: `all`, `reachable`, per group/rule counts,
-   * `total`, a five-customer `sample` and the sending `fee` for an optional `currency`. Cached 60 seconds.
+   * `total`, a five-customer `sample` and the sending `fee` for an optional `currency`. With `everyone`, customers
+   * who cannot get email are counted too. `filters.audience_id` adds who was added or left out by hand.
    *
    * @endpoint POST /shops/{shop_id}/audiences/preview
    * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
@@ -23890,10 +24946,12 @@ export class API {
   }
 
   /**
-   * Targeting rules Excel export endpoint URL.
+   * Customer segment export endpoint URL.
    *
    * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
-   * Downloads the reachable customers matching `filters` as Excel; request it with `responseType: "blob"`.
+   * Downloads the customers matching `filters` as `format` xlsx|csv in a `layout` (full, contact, meta, google,
+   * mailchimp) for `scope` all|mail; request it with `responseType: "blob"`. With `preview` it answers JSON:
+   * `total`, `headings` and the first `rows`.
    *
    * @endpoint POST /shops/{shop_id}/audiences/export
    * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
@@ -23910,6 +24968,599 @@ export class API {
    */
   POST_SHOP_AUDIENCE_EXPORT(shop_id: string | number) {
     return `${this.selldone_api_url}/shops/${shop_id}/audiences/export`;
+  }
+
+  /**
+   * Customer segments overview endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * New customers per day, who can get email, sales from segment emails, emails per customer and the customer map
+   * (paid orders against the time since the last one). Cached for a few minutes.
+   *
+   * @endpoint GET /shops/{shop_id}/audiences/overview
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_READ (backoffice:customer:read)
+   * @permission ShopPermissionRegion::MARKETING (read)
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @returns Absolute URL string.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_SHOP_AUDIENCES_OVERVIEW(123);
+   * ```
+   */
+  GET_SHOP_AUDIENCES_OVERVIEW(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/audiences/overview`;
+  }
+
+  /**
+   * Ready-made customer segments endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Lists the ready-made segments (abandoned cart, birthdays, quiet regulars, …) with their rules and size.
+   *
+   * @endpoint GET /shops/{shop_id}/audiences/ready
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_READ (backoffice:customer:read)
+   * @permission ShopPermissionRegion::MARKETING (read)
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @returns Absolute URL string.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_SHOP_AUDIENCES_READY(123);
+   * ```
+   */
+  GET_SHOP_AUDIENCES_READY(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/audiences/ready`;
+  }
+
+  /**
+   * People from the shop's forms an email can go to endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Everyone in Contacts, each form, people who came from no form and each tag, with how many can get email.
+   *
+   * @endpoint GET /shops/{shop_id}/audiences/forms
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_READ (backoffice:customer:read)
+   * @permission ShopPermissionRegion::MARKETING (read)
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @returns Absolute URL string.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_SHOP_AUDIENCES_FORMS(123);
+   * ```
+   */
+  GET_SHOP_AUDIENCES_FORMS(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/audiences/forms`;
+  }
+
+  /**
+   * Overview of one customer segment endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Size, who joined and left this month, countries, categories they buy and what they spent.
+   *
+   * @endpoint GET /shops/{shop_id}/audiences/{audience_id}/overview
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_READ (backoffice:customer:read)
+   * @permission ShopPermissionRegion::MARKETING (read)
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param audience_id - Segment identifier.
+   * @returns Absolute URL string.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_SHOP_AUDIENCE_OVERVIEW(123, 4);
+   * ```
+   */
+  GET_SHOP_AUDIENCE_OVERVIEW(
+    shop_id: string | number,
+    audience_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/audiences/${audience_id}/overview`;
+  }
+
+  /**
+   * Customers of one segment endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * One page of customers: `view` in (everyone in it), hand (added by staff) or out (left out by staff), with `search`,
+   * `sort` (last_order, name, since, signed_up), `desc`, `offset` and `limit` (up to 100).
+   *
+   * @endpoint GET /shops/{shop_id}/audiences/{audience_id}/customers
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_READ (backoffice:customer:read)
+   * @permission ShopPermissionRegion::MARKETING (read)
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param audience_id - Segment identifier.
+   * @returns Absolute URL string.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_SHOP_AUDIENCE_CUSTOMERS(123, 4);
+   * ```
+   */
+  GET_SHOP_AUDIENCE_CUSTOMERS(
+    shop_id: string | number,
+    audience_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/audiences/${audience_id}/customers`;
+  }
+
+  /**
+   * Members set by hand endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * `state` in adds customers, out leaves them out and clear forgets that choice, by `customer_ids` or pasted `lines`
+   * (emails and phone numbers). `check` only answers how many would be found.
+   *
+   * @endpoint PUT /shops/{shop_id}/audiences/{audience_id}/members
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::MARKETING (write)
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param audience_id - Segment identifier.
+   * @returns Absolute URL string.
+   *
+   * @example
+   * ```ts
+   * const url = API.PUT_SHOP_AUDIENCE_MEMBERS(123, 4);
+   * ```
+   */
+  PUT_SHOP_AUDIENCE_MEMBERS(
+    shop_id: string | number,
+    audience_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/audiences/${audience_id}/members`;
+  }
+
+  /**
+   * Stop updating one segment endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Keeps today's customers as chosen by hand and removes the rules.
+   *
+   * @endpoint POST /shops/{shop_id}/audiences/{audience_id}/freeze
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::MARKETING (write)
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param audience_id - Segment identifier.
+   * @returns Absolute URL string.
+   *
+   * @example
+   * ```ts
+   * const url = API.POST_SHOP_AUDIENCE_FREEZE(123, 4);
+   * ```
+   */
+  POST_SHOP_AUDIENCE_FREEZE(
+    shop_id: string | number,
+    audience_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/audiences/${audience_id}/freeze`;
+  }
+
+  /**
+   * Timeline of one segment endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Daily size, changes, exports, notes, discount codes and emails with their results.
+   *
+   * @endpoint GET /shops/{shop_id}/audiences/{audience_id}/timeline
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_READ (backoffice:customer:read)
+   * @permission ShopPermissionRegion::MARKETING (read)
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param audience_id - Segment identifier.
+   * @returns Absolute URL string.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_SHOP_AUDIENCE_TIMELINE(123, 4);
+   * ```
+   */
+  GET_SHOP_AUDIENCE_TIMELINE(
+    shop_id: string | number,
+    audience_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/audiences/${audience_id}/timeline`;
+  }
+
+  /**
+   * Add a note to the timeline of one segment endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Saves `text` (up to 1000 characters) with the name of the staff member.
+   *
+   * @endpoint POST /shops/{shop_id}/audiences/{audience_id}/notes
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::MARKETING (write)
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param audience_id - Segment identifier.
+   * @returns Absolute URL string.
+   *
+   * @example
+   * ```ts
+   * const url = API.POST_SHOP_AUDIENCE_NOTE(123, 4);
+   * ```
+   */
+  POST_SHOP_AUDIENCE_NOTE(
+    shop_id: string | number,
+    audience_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/audiences/${audience_id}/notes`;
+  }
+
+  /**
+   * Delete a note from the timeline of one segment endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Only notes can be deleted; the rest of the timeline is a record.
+   *
+   * @endpoint DELETE /shops/{shop_id}/audiences/{audience_id}/notes/{event_id}
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::MARKETING (write)
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param audience_id - Segment identifier.
+   * @param event_id - Timeline entry identifier.
+   * @returns Absolute URL string.
+   *
+   * @example
+   * ```ts
+   * const url = API.DELETE_SHOP_AUDIENCE_NOTE(123, 4, 9);
+   * ```
+   */
+  DELETE_SHOP_AUDIENCE_NOTE(
+    shop_id: string | number,
+    audience_id: string | number,
+    event_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/audiences/${audience_id}/notes/${event_id}`;
+  }
+
+  /**
+   * Segments of one customer endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * The segments that hold this customer today.
+   *
+   * @endpoint GET /shops/{shop_id}/customers/{customer_id}/audiences
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_READ (backoffice:customer:read)
+   * @permission ShopPermissionRegion::MARKETING (read)
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param customer_id - Shop customer identifier.
+   * @returns Absolute URL string.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_SHOP_CUSTOMER_AUDIENCES(123, 7);
+   * ```
+   */
+  GET_SHOP_CUSTOMER_AUDIENCES(
+    shop_id: string | number,
+    customer_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/customers/${customer_id}/audiences`;
+  }
+
+  /**
+   * Everything said and done between the shop and one customer endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * One list, newest first. `next` of the answer is the `before` of the next page.
+   *
+   * @endpoint GET /shops/{shop_id}/customers/{customer_id}/interactions
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_READ (backoffice:customer:read)
+   * @permission ShopPermissionRegion::CUSTOMERS (read)
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param customer_id - Shop customer identifier.
+   * @returns Absolute URL string.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_SHOP_CUSTOMER_INTERACTIONS(123, 7);
+   * ```
+   */
+  GET_SHOP_CUSTOMER_INTERACTIONS(
+    shop_id: string | number,
+    customer_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/customers/${customer_id}/interactions`;
+  }
+
+  /**
+   * Contact with one customer in figures endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Who waits, what comes next, contact by day and the best way to reach the customer. `zone` is the time zone of the reader.
+   *
+   * @endpoint GET /shops/{shop_id}/customers/{customer_id}/interactions/overview
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_READ (backoffice:customer:read)
+   * @permission ShopPermissionRegion::CUSTOMERS (read)
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param customer_id - Shop customer identifier.
+   * @returns Absolute URL string.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_SHOP_CUSTOMER_INTERACTIONS_OVERVIEW(123, 7);
+   * ```
+   */
+  GET_SHOP_CUSTOMER_INTERACTIONS_OVERVIEW(
+    shop_id: string | number,
+    customer_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/customers/${customer_id}/interactions/overview`;
+  }
+
+  /**
+   * A personal email as the customer would see it endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Nothing is sent or kept.
+   *
+   * @endpoint POST /shops/{shop_id}/customers/{customer_id}/interactions/email/preview
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::CUSTOMERS (write)
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param customer_id - Shop customer identifier.
+   * @returns Absolute URL string.
+   *
+   * @example
+   * ```ts
+   * const url = API.POST_SHOP_CUSTOMER_INTERACTIONS_EMAIL_PREVIEW(123, 7);
+   * ```
+   */
+  POST_SHOP_CUSTOMER_INTERACTIONS_EMAIL_PREVIEW(
+    shop_id: string | number,
+    customer_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/customers/${customer_id}/interactions/email/preview`;
+  }
+
+  /**
+   * Send a personal email to one customer endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Goes out now, or at `send_at`.
+   *
+   * @endpoint POST /shops/{shop_id}/customers/{customer_id}/interactions/email
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::CUSTOMERS (write)
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param customer_id - Shop customer identifier.
+   * @returns Absolute URL string.
+   *
+   * @example
+   * ```ts
+   * const url = API.POST_SHOP_CUSTOMER_INTERACTIONS_EMAIL(123, 7);
+   * ```
+   */
+  POST_SHOP_CUSTOMER_INTERACTIONS_EMAIL(
+    shop_id: string | number,
+    customer_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/customers/${customer_id}/interactions/email`;
+  }
+
+  /**
+   * One personal email endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * GET reads it. DELETE cancels it while it still waits.
+   *
+   * @endpoint GET|DELETE /shops/{shop_id}/customers/{customer_id}/interactions/email/{email_id}
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_READ (backoffice:customer:read), DELETE needs SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::CUSTOMERS
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param customer_id - Shop customer identifier.
+   * @param email_id - Personal email identifier.
+   * @returns Absolute URL string.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_SHOP_CUSTOMER_INTERACTIONS_EMAIL(123, 7, 46);
+   * ```
+   */
+  GET_SHOP_CUSTOMER_INTERACTIONS_EMAIL(
+    shop_id: string | number,
+    customer_id: string | number,
+    email_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/customers/${customer_id}/interactions/email/${email_id}`;
+  }
+
+  /**
+   * AI draft of a message to one customer endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Uses AI credits. The draft is only returned, never sent.
+   *
+   * @endpoint POST /shops/{shop_id}/customers/{customer_id}/interactions/draft
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::CUSTOMERS (write)
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param customer_id - Shop customer identifier.
+   * @returns Absolute URL string.
+   *
+   * @example
+   * ```ts
+   * const url = API.POST_SHOP_CUSTOMER_INTERACTIONS_DRAFT(123, 7);
+   * ```
+   */
+  POST_SHOP_CUSTOMER_INTERACTIONS_DRAFT(
+    shop_id: string | number,
+    customer_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/customers/${customer_id}/interactions/draft`;
+  }
+
+  /**
+   * Start a conversation with one customer endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * The customer finds it in the chat of the shop.
+   *
+   * @endpoint POST /shops/{shop_id}/customers/{customer_id}/interactions/conversation
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::CUSTOMERS (write)
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param customer_id - Shop customer identifier.
+   * @returns Absolute URL string.
+   *
+   * @example
+   * ```ts
+   * const url = API.POST_SHOP_CUSTOMER_INTERACTIONS_CONVERSATION(123, 7);
+   * ```
+   */
+  POST_SHOP_CUSTOMER_INTERACTIONS_CONVERSATION(
+    shop_id: string | number,
+    customer_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/customers/${customer_id}/interactions/conversation`;
+  }
+
+  /**
+   * Record contact outside Selldone endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * A call, a visit or a message in another app.
+   *
+   * @endpoint POST /shops/{shop_id}/customers/{customer_id}/interactions/records
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::CUSTOMERS (write)
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param customer_id - Shop customer identifier.
+   * @returns Absolute URL string.
+   *
+   * @example
+   * ```ts
+   * const url = API.POST_SHOP_CUSTOMER_INTERACTIONS_RECORD(123, 7);
+   * ```
+   */
+  POST_SHOP_CUSTOMER_INTERACTIONS_RECORD(
+    shop_id: string | number,
+    customer_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/customers/${customer_id}/interactions/records`;
+  }
+
+  /**
+   * One recorded contact endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * PUT changes only the keys that are sent. DELETE removes it.
+   *
+   * @endpoint PUT|DELETE /shops/{shop_id}/customers/{customer_id}/interactions/records/{record_id}
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::CUSTOMERS (write)
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param customer_id - Shop customer identifier.
+   * @param record_id - Recorded contact identifier.
+   * @returns Absolute URL string.
+   *
+   * @example
+   * ```ts
+   * const url = API.PUT_SHOP_CUSTOMER_INTERACTIONS_RECORD(123, 7, 12);
+   * ```
+   */
+  PUT_SHOP_CUSTOMER_INTERACTIONS_RECORD(
+    shop_id: string | number,
+    customer_id: string | number,
+    record_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/customers/${customer_id}/interactions/records/${record_id}`;
+  }
+
+  /**
+   * A task about one customer for yourself endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * For staff who do not manage the tasks of the team.
+   *
+   * @endpoint POST /shops/{shop_id}/customers/{customer_id}/interactions/reminders
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::CUSTOMERS (write)
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param customer_id - Shop customer identifier.
+   * @returns Absolute URL string.
+   *
+   * @example
+   * ```ts
+   * const url = API.POST_SHOP_CUSTOMER_INTERACTIONS_REMINDER(123, 7);
+   * ```
+   */
+  POST_SHOP_CUSTOMER_INTERACTIONS_REMINDER(
+    shop_id: string | number,
+    customer_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/customers/${customer_id}/interactions/reminders`;
+  }
+
+  /**
+   * Pin or unpin a team note about one customer endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * A pinned note stands at the top of the page.
+   *
+   * @endpoint PUT /shops/{shop_id}/customers/{customer_id}/interactions/notes/{note_id}/pin
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::CUSTOMERS (write)
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param customer_id - Shop customer identifier.
+   * @param note_id - Team note identifier.
+   * @returns Absolute URL string.
+   *
+   * @example
+   * ```ts
+   * const url = API.PUT_SHOP_CUSTOMER_INTERACTIONS_NOTE_PIN(123, 7, 31);
+   * ```
+   */
+  PUT_SHOP_CUSTOMER_INTERACTIONS_NOTE_PIN(
+    shop_id: string | number,
+    customer_id: string | number,
+    note_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/customers/${customer_id}/interactions/notes/${note_id}/pin`;
   }
 
   /**
@@ -25422,6 +27073,165 @@ export class API {
   }
 
   /**
+   * Shop customers overview endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Read endpoint: the figures above the customer list. Counts are kept for two minutes; `refresh=true` counts again.
+   *
+   * @endpoint GET /shops/{shop_id}/customers/overview
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::CUSTOMERS
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @returns Absolute URL string; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `total`, `tabs` (`new`, `regular`, `never`, `blocked`, `no_access`) and `days`: new customers of each of the last 30 days.
+   * - `ordered`, `repeat` and `levels`: who ordered lately, how many came back, and customers per club level.
+   * - `best`: top customers for each currency on its own. `looks`: groups worth a look with their segment rules.
+   * - `facets`: `countries`, `tags`, `mail` and `sources` with their totals, for the filters of the list.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop not found or inaccessible through the shop access helper.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_SHOP_CUSTOMERS_OVERVIEW(123);
+   * ```
+   */
+  GET_SHOP_CUSTOMERS_OVERVIEW(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/customers/overview`;
+  }
+
+  /**
+   * Shop customer report endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Read endpoint: who comes back, after how long and what customers are worth, from all paid online orders. Counts and
+   * amounts only, no customer. A report is kept for an hour.
+   *
+   * @endpoint GET /shops/{shop_id}/customers/report
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_READ (backoffice:customer:read)
+   * @permission ShopPermissionRegion::CUSTOMERS
+   *
+   * @param shop_id - Shop identifier.
+   * @returns Fully qualified endpoint URL string.
+   *
+   * @response
+   * ```json
+   * { "success": true, "report": { "at": "", "buyers": 0, "months": [], "moves": [], "flow": {}, "cohorts": [], "ladder": [], "waits": {}, "currencies": [], "sources": [], "products": [] } }
+   * ```
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_SHOP_CUSTOMERS_REPORT(123);
+   * ```
+   */
+  GET_SHOP_CUSTOMERS_REPORT(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/customers/report`;
+  }
+
+  /**
+   * Shop customer orders overview endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Read endpoint: the figures, chart, attention list and buying habits of one customer over all order types.
+   *
+   * @endpoint GET /shops/{shop_id}/customers/{customer_id}/orders/overview
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_ORDER_WRITE (backoffice:order:write)
+   * @permission ShopPermissionRegion::ORDERS
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param customer_id - Shop customer identifier from the route path.
+   * @returns Absolute URL string; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Query parameters:
+   * - `type`: one order type (`PHYSICAL`, `VIRTUAL`, `FILE`, `SERVICE`, `SUBSCRIPTION`, `POS`, `AVO`, `HYP`); without it all of them.
+   * - `timezone`: the time zone the months and days are counted in; UTC without it.
+   *
+   * Response shape:
+   * - `types`: orders of each type, always for all types. `orders`, `money`, `returns`: counts, and amounts for each currency on its own.
+   * - `months` and `blocks`: orders over time by type and currency, and the newest orders one by one.
+   * - `attention`: orders, returns and messages that wait for the shop, and the open carts.
+   * - `last_physical`: the newest physical order with the lines of an order link that repeats it.
+   * - `habits`: products that are due again, favorites, categories, versions, pairs, payments, deliveries, cities and weekdays.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop not found or inaccessible through the shop access helper, or the customer is not one of its customers.
+   * - 422 validation_error: a query parameter is not one of the documented values.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_SHOP_CUSTOMER_ORDERS_OVERVIEW(123, 456);
+   * ```
+   */
+  GET_SHOP_CUSTOMER_ORDERS_OVERVIEW(
+    shop_id: string | number,
+    customer_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/customers/${customer_id}/orders/overview`;
+  }
+
+  /**
+   * Shop customer orders endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Read endpoint: one page of the orders of one customer, every order type in one list.
+   *
+   * @endpoint GET /shops/{shop_id}/customers/{customer_id}/orders
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_ORDER_WRITE (backoffice:order:write)
+   * @permission ShopPermissionRegion::ORDERS
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param customer_id - Shop customer identifier from the route path.
+   * @returns Absolute URL string; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Query parameters:
+   * - `type`: one order type (`PHYSICAL`, `VIRTUAL`, `FILE`, `SERVICE`, `SUBSCRIPTION`, `POS`, `AVO`, `HYP`); without it all of them.
+   * - `tab`: `orders` (default), `attention`, `canceled` or `carts`. `search`: an order number, product or city.
+   * - `sort`: `date` (default), `order`, `stage` or `amount`; `desc`; `offset` and `limit` (10, at most 50).
+   *
+   * Response shape:
+   * - `total`: orders the search found in this tab. `tabs`: orders of every tab.
+   * - `orders`: type, number, status, stage, amount, products, payment, delivery, return, renewal and the lines of an order link.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop not found or inaccessible through the shop access helper, or the customer is not one of its customers.
+   * - 422 validation_error: a query parameter is not one of the documented values.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_SHOP_CUSTOMER_ORDERS(123, 456);
+   * ```
+   */
+  GET_SHOP_CUSTOMER_ORDERS(
+    shop_id: string | number,
+    customer_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/customers/${customer_id}/orders`;
+  }
+
+  /**
    * Shop customer info endpoint URL.
    *
    * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
@@ -25589,6 +27399,148 @@ export class API {
     customer_id: string | number,
   ) {
     return `${this.selldone_api_url}/shops/${shop_id}/customers/${customer_id}/activity`;
+  }
+
+  /**
+   * Shop customer journey endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Read endpoint: when one customer visits the store, what leads to an order and what they want and have not bought.
+   * Backend method uses access helper(s): `shopAccessDenial`, `readShopAccess`.
+   *
+   * @endpoint GET /shops/{shop_id}/customers/{customer_id}/journey
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_READ (backoffice:customer:read)
+   * @permission ShopPermissionRegion::CUSTOMERS
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param customer_id - Shop customer identifier scoped to the route shop.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Query parameters:
+   * - `months`: length of the period, 1 to 12, or 0 for all history; 12 without it.
+   * - `timezone`: the time zone days and hours are counted in; UTC without it.
+   *
+   * Response shape (`CustomerJourneyController::overview`):
+   * - `whole`: every month since the first visit with a letter for each visit (`v` visit, `c` cart, `o` order), its paid orders by currency, and the silences of 30 days and more.
+   * - `period`, `points`, `emails`: figures of the period, its visits (by day when there are more than 400) and the opened marketing emails.
+   * - `week`, `habit`: visits by weekday and hour, and the usual days and hour, null under 8 visits.
+   * - `next`: the likely days of the next visit from the breaks of 12 months. `state` is `ready`, `late` (longer than usual, no date) or `few`.
+   * - `roads`: the visits up to 30 days before each paid order. `sources`, `pages`: visits and orders by source and by first page.
+   * - `wishes`: products they return to and have not bought, open carts and payments they left, as of now.
+   * - `orders_without_visits`: paid orders of a customer who never signed in to the store, else null. `can`: what the reader may do.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop not found or inaccessible through the shop access helper, or the customer is not one of its customers.
+   * - 422 validation_error: a query parameter is not one of the documented values.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_SHOP_CUSTOMER_JOURNEY(123, 456);
+   * ```
+   */
+  GET_SHOP_CUSTOMER_JOURNEY(
+    shop_id: string | number,
+    customer_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/customers/${customer_id}/journey`;
+  }
+
+  /**
+   * Shop customer journey visits endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Read endpoint: one page of the visits of one customer, latest first, with the very first visit beside it.
+   * Backend method uses access helper(s): `shopAccessDenial`, `readShopAccess`.
+   *
+   * @endpoint GET /shops/{shop_id}/customers/{customer_id}/journey/visits
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_READ (backoffice:customer:read)
+   * @permission ShopPermissionRegion::CUSTOMERS
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param customer_id - Shop customer identifier scoped to the route shop.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Query parameters:
+   * - `months`: length of the period, 1 to 12, or 0 for all history; 12 without it.
+   * - `month`: one month (`2026-10`) instead of the period.
+   * - `filter`: `all`, `order`, `cart` or `campaign`.
+   * - `offset`, `limit`: the page; 8 visits without them, 50 at most.
+   * - `visit`: a visit ID; the page that has it is returned.
+   * - `timezone`: the time zone days and hours are counted in; UTC without it.
+   *
+   * Response shape (`CustomerJourneyController::visits`):
+   * - `visits`: device, place, cleaned addresses, campaign, counters, orders, payments that stopped, and `gap`, the days since the visit before it.
+   * - `counts`: visits of each filter. `total`, `offset`, `limit`: the page.
+   * - `first`: the first visit of all, whatever the period.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop not found or inaccessible through the shop access helper, or the customer is not one of its customers.
+   * - 422 validation_error: a query parameter is not one of the documented values.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_SHOP_CUSTOMER_JOURNEY_VISITS(123, 456);
+   * ```
+   */
+  GET_SHOP_CUSTOMER_JOURNEY_VISITS(
+    shop_id: string | number,
+    customer_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/customers/${customer_id}/journey/visits`;
+  }
+
+  /**
+   * Shop customer journey visit endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Read endpoint: what is stored about the day of one visit, step by step.
+   * Backend method uses access helper(s): `shopAccessDenial`, `readShopAccess`.
+   *
+   * @endpoint GET /shops/{shop_id}/customers/{customer_id}/journey/visits/{visit_id}
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_READ (backoffice:customer:read)
+   * @permission ShopPermissionRegion::CUSTOMERS
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param customer_id - Shop customer identifier scoped to the route shop.
+   * @param visit_id - Visit of this customer.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape (`CustomerJourneyController::visit`):
+   * - `steps`: the start, opened emails, products added to the cart, orders, payments that stopped, and the last action, by time.
+   * - `unnamed`: products that were added and are no longer in a cart or an order.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop, customer or visit not found, or the visit belongs to another customer.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_SHOP_CUSTOMER_JOURNEY_VISIT(123, 456, 789);
+   * ```
+   */
+  GET_SHOP_CUSTOMER_JOURNEY_VISIT(
+    shop_id: string | number,
+    customer_id: string | number,
+    visit_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/customers/${customer_id}/journey/visits/${visit_id}`;
   }
 
   /**
@@ -25792,6 +27744,41 @@ export class API {
   }
 
   /**
+   * Access of many shop customers endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Write endpoint: lets up to 200 customers into a private shop, or keeps them out. Body: `access` (boolean) and `customer_ids`.
+   *
+   * @endpoint PUT /shops/{shop_id}/customers/access
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::CUSTOMERS
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @returns Absolute URL string; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `success`, `access` and `customer_ids`: the customers of this shop that were changed.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop not found or inaccessible through the shop access helper.
+   * - 422 validation_error: Laravel validator rejects request body fields.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.PUT_SHOP_CUSTOMERS_SET_ACCESS(123);
+   * ```
+   */
+  PUT_SHOP_CUSTOMERS_SET_ACCESS(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/customers/access`;
+  }
+
+  /**
    * Shop customer set access endpoint URL.
    *
    * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
@@ -25875,6 +27862,89 @@ export class API {
     customer_id: string | number,
   ) {
     return `${this.selldone_api_url}/shops/${shop_id}/customers/${customer_id}/banned`;
+  }
+
+  /**
+   * Shop customer set subscribed endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Turns marketing emails on or off for one customer and records who did it. After the customer turned them off, turning them on needs `asked: true`; `how` keeps how they asked.
+   * Backend method uses access helper(s): `hasShopAccess`, `writeShopAccess`.
+   *
+   * @endpoint PUT /shops/{shop_id}/customers/{customer_id}/subscribed
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::CUSTOMERS
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param customer_id - Shop customer identifier scoped to the route shop.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Request body: `subscribed` (boolean, required), `asked` (boolean), `how` (string, up to 200 characters).
+   *
+   * Response shape:
+   * - `ShopCustomerProfileController::setSubscribed` returns `success` and `customer`.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop/customer not found or inaccessible through the shop access helper.
+   * - 422 validation_error: a wrong body, or `asked` is missing after the customer turned marketing emails off.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.PUT_SHOP_CUSTOMER_SET_SUBSCRIBED(123, 444);
+   * ```
+   */
+  PUT_SHOP_CUSTOMER_SET_SUBSCRIBED(
+    shop_id: string | number,
+    customer_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/customers/${customer_id}/subscribed`;
+  }
+
+  /**
+   * Shop customer profile endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Read endpoint; what the edit page of a customer shows beside the profile itself.
+   * Backend method uses access helper(s): `hasShopAccess`, `readShopAccess`.
+   *
+   * @endpoint GET /shops/{shop_id}/customers/{customer_id}/profile
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_READ (backoffice:customer:read)
+   * @permission ShopPermissionRegion::CUSTOMERS
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param customer_id - Shop customer identifier scoped to the route shop.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `origins`: who gave each value and when (`field`, `by`, `at`, `user`).
+   * - `consent`: `history` of marketing emails on, off, form agreements and joining, newest first, and `needs_ask`.
+   * - `last_address`, `last_language`: from the newest order that has one; null without access to orders.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop/customer not found or inaccessible through the shop access helper.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_SHOP_CUSTOMER_PROFILE(123, 444);
+   * ```
+   */
+  GET_SHOP_CUSTOMER_PROFILE(
+    shop_id: string | number,
+    customer_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/customers/${customer_id}/profile`;
   }
 
   /**
@@ -26208,6 +28278,50 @@ export class API {
   }
 
   /**
+   * Shop customer wallets overview endpoint URL.
+   *
+   * Every wallet with its history, the credit that ends soon and how the last orders used credit, and the other value the
+   * customer holds.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Read endpoint.
+   * Backend method uses access helper(s): `hasShopAccess`, `readShopAccess`.
+   *
+   * @endpoint GET /shops/{shop_id}/customers/{customer_id}/wallets/overview
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::CUSTOMERS
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param customer_id - Shop customer identifier scoped to the route shop.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `ShopCustomerWalletsController::api_getCustomerWalletsOverview` returns `as_of`, `wallets`, `gift_cards` (null without access to incentives), `club`, `cashbacks` and `chips`.
+   * - A wallet has `id`, `currency`, `created_at`, `balance`, `lines` (every change, oldest first), `ending`, `last_ended`, `habits` and `orders`.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
+   * - Backend ErrorCodes observed: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()`, `ErrorCodes::NOT_FOUND_SHOP_ERROR()`, `ErrorCodes::NOT_FOUND_SHOP_CUSTOMER_ERROR()`.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_SHOP_CUSTOMER_WALLETS_OVERVIEW(123, 444);
+   * ```
+   */
+  GET_SHOP_CUSTOMER_WALLETS_OVERVIEW(
+    shop_id: string | number,
+    customer_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/customers/${customer_id}/wallets/overview`;
+  }
+
+  /**
    * Shop customer wallets add endpoint URL.
    *
    * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
@@ -26316,7 +28430,7 @@ export class API {
    * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
    *
    * Response shape:
-   * - Backend response arrays in `ShopCustomerWalletTransactionsController::api_getCustomerWalletTransactions` expose observed keys including `offset`, `limit`, `search`, `sortBy`, `sortDesc`, `transactions`, `total`.
+   * - Backend response arrays in `ShopCustomerWalletTransactionsController::api_getCustomerWalletTransactions` expose observed keys including `transactions`, `total`, `counts`, `causes`, `officers`. Without `sortBy` the newest come first.
    * - Model/resource fields follow the Laravel resource/model serialization returned by the controller.
    *
    * Possible errors:
@@ -26338,6 +28452,145 @@ export class API {
     wallet_id: string | number,
   ) {
     return `${this.selldone_api_url}/shops/${shop_id}/customers/${customer_id}/wallets/${wallet_id}/transactions`;
+  }
+
+  /**
+   * Shop customer wallet transactions file endpoint URL.
+   *
+   * The transactions of the list, with the same filters (`search`, `side`, `causes[]`, `officers[]`, `days`), as a file.
+   * Pass `format=xlsx` or `format=csv`.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Read endpoint.
+   * Backend method uses access helper(s): `hasShopAccess`, `readShopAccess`.
+   *
+   * @endpoint GET /shops/{shop_id}/customers/{customer_id}/wallets/{wallet_id}/transactions/export
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::CUSTOMERS
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param customer_id - Shop customer identifier scoped to the route shop.
+   * @param wallet_id - wallet_id route parameter identifier.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `ShopCustomerWalletTransactionsController::api_exportCustomerWalletTransactions` returns Excel or CSV bytes.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
+   * - 422 validation_error: Laravel validator rejects request body/query fields.
+   * - Backend ErrorCodes observed: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()`, `ErrorCodes::NOT_FOUND_SHOP_ERROR()`, `ErrorCodes::WALLET_NOT_FOUND_ERROR()`.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_SHOP_CUSTOMER_WALLET_TRANSACTIONS_EXPORT(123, 444, 123);
+   * ```
+   */
+  GET_SHOP_CUSTOMER_WALLET_TRANSACTIONS_EXPORT(
+    shop_id: string | number,
+    customer_id: string | number,
+    wallet_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/customers/${customer_id}/wallets/${wallet_id}/transactions/export`;
+  }
+
+  /**
+   * Shop customer wallet orders endpoint URL.
+   *
+   * The last ten paid orders of the customer in the currency of the wallet: the orders a refund to store credit can name.
+   * `search` finds an order by its number.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Read endpoint.
+   * Backend method uses access helper(s): `hasShopAccess`, `readShopAccess`.
+   *
+   * @endpoint GET /shops/{shop_id}/customers/{customer_id}/wallets/{wallet_id}/orders
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::CUSTOMERS
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param customer_id - Shop customer identifier scoped to the route shop.
+   * @param wallet_id - wallet_id route parameter identifier.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `ShopCustomerWalletTransactionsController::api_getCustomerWalletOrders` returns `orders` with `id`, `type`, `price`, `code`, `status`, `delivery_state`, `total`, `credit`, `other` and `at`.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
+   * - 422 validation_error: Laravel validator rejects request body/query fields.
+   * - Backend ErrorCodes observed: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()`, `ErrorCodes::NOT_FOUND_SHOP_ERROR()`, `ErrorCodes::NOT_FOUND_SHOP_CUSTOMER_ERROR()`, `ErrorCodes::WALLET_NOT_FOUND_ERROR()`.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_SHOP_CUSTOMER_WALLET_ORDERS(123, 444, 123);
+   * ```
+   */
+  GET_SHOP_CUSTOMER_WALLET_ORDERS(
+    shop_id: string | number,
+    customer_id: string | number,
+    wallet_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/customers/${customer_id}/wallets/${wallet_id}/orders`;
+  }
+
+  /**
+   * Shop customer wallet credit end date endpoint URL.
+   *
+   * Gives a credit more or less time. `expiration_at` is a future date, or null to keep the credit until it is used.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Write endpoint; updates existing backend state.
+   * Backend method uses access helper(s): `hasShopAccess`, `writeShopAccess`.
+   *
+   * @endpoint PUT /shops/{shop_id}/customers/{customer_id}/wallets/{wallet_id}/transactions/{transaction_id}
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::CUSTOMERS
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param customer_id - Shop customer identifier scoped to the route shop.
+   * @param wallet_id - wallet_id route parameter identifier.
+   * @param transaction_id - Transaction identifier used by the route.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `ShopCustomerWalletTransactionsController::api_putCustomerWalletTransactionEndDate` returns `success` and `transaction`.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
+   * - 422 validation_error: Laravel validator rejects request body/query fields.
+   * - Backend ErrorCodes observed: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()`, `ErrorCodes::NOT_FOUND_SHOP_ERROR()`, `ErrorCodes::NOT_FOUND_TRANSACTION_ERROR()`, `ErrorCodes::INVALID_TRANSACTION_TYPE_TYPE_IS_ERROR()`, `ErrorCodes::TRANSACTION_ALREADY_EXPIRED_ERROR()`.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.PUT_SHOP_CUSTOMER_WALLET_END_DATE(123, 444, 123, 777);
+   * ```
+   */
+  PUT_SHOP_CUSTOMER_WALLET_END_DATE(
+    shop_id: string | number,
+    customer_id: string | number,
+    wallet_id: string | number,
+    transaction_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/customers/${customer_id}/wallets/${wallet_id}/transactions/${transaction_id}`;
   }
 
   /**
@@ -26860,6 +29113,39 @@ export class API {
   }
 
   /**
+   * Get Product Resale
+   *
+   * Builds the SDK URL for `GET /shops/{shop_id}/products/{product_id}/dropshipping`.
+   * Read endpoint: the stores that resell a product, or the wholesaler a product comes from.
+   *
+   * @method GET
+   * @scope SCOPE_BACKOFFICE_PRODUCT_READ (backoffice:product:read)
+   * @permission ShopPermissionRegion::PRODUCTS
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param product_id - Selldone product identifier from the route path.
+   * @returns Absolute URL string; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Query: `parts[]` (figures, stores, shipping, supplier), and for the stores `search`, `state` (selling, stopped),
+   * `sort` (sold, due, new, loss), `country` (of the shipping amount for `loss`) and `offset`.
+   *
+   * Response shape:
+   * - `figures`: `total`, `selling`, `units`, `series`, `paid` and `due` by currency, `in_stores` per variant, `waiting`, `price_at`, `off_at`, `requests`, `may`, `costs`.
+   * - `stores`: `count`, `most` and one page of `stores` with `shop`, `state`, `prices`, `units`, `last_at`, `paid`, `due`.
+   * - `shipping`: other products with their shipping amounts in the same currency.
+   * - `supplier`: only for a product that comes from a wholesaler: `state`, `price_at`, `was`, `off_at`, `orders`, `sold`, `balance`, `due`, `paid`, `kept`.
+   * - `partial`: parts that could not be read now.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_PRODUCT_RESALE(123, 456);
+   * ```
+   */
+  GET_PRODUCT_RESALE(shop_id: string | number, product_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/products/${product_id}/dropshipping`;
+  }
+
+  /**
    * Set product drop shipping settings endpoint URL.
    *
    * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
@@ -27128,6 +29414,9 @@ export class API {
    * @param reseller_id - reseller_id route parameter identifier.
    * @param account_id - Wallet/account identifier used by the route.
    * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Request body: `charge` is the new balance. Send the balance you showed as `previous_charge`; when the balance
+   * has changed since then, nothing is written and the answer has an error and the current `reseller_account`.
    *
    * Response shape:
    * - Backend response arrays in `DropShippingController::api_setShopDropshippingResellerShopEditAccount` expose observed keys including `error`, `error_msg`, `charge`, `success`, `reseller_account`.
@@ -27849,6 +30138,27 @@ export class API {
     resource: "products" | "instructions",
   ) {
     return `${this.selldone_api_url}/shops/${shop_id}/channels/openai/knowledge-base/${resource}`;
+  }
+
+  /** GET catalog checks or POST a merchant-approved discovery change. */
+  CHANNELS_OPENAI_CATALOG(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/channels/openai/catalog`;
+  }
+
+  GET_CHANNELS_OPENAI_RESULTS(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/channels/openai/results`;
+  }
+
+  CHANNELS_OPENAI_ADS(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/channels/openai/ads`;
+  }
+
+  CHANNELS_CLAUDE_CATALOG(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/channels/claude/catalog`;
+  }
+
+  GET_CHANNELS_CLAUDE_RESULTS(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/channels/claude/results`;
   }
 
   //―――――――――――――――――――――― Experts > Expert Zone ――――――――――――――――――――
@@ -32221,6 +34531,67 @@ export class API {
   }
 
   /**
+   * Offers of one product endpoint URL.
+   *
+   * @endpoint GET /shops/{shop_id}/products/{product_id}/offers
+   * @scope SCOPE_BACKOFFICE_PRODUCT_READ (backoffice:product:read)
+   * @permission ShopPermissionRegion::MARKETPLACE
+   *
+   * Response shape:
+   * - `offers`: every vendor offer, the lowest a customer really pays first, with its sales (`units`, `amounts`) and `prices` of the last 30 days.
+   * - `vendors` and `plans` of these offers; `days` and `before`: units sold per day, and in the 30 days before.
+   * - `changes`: what changed in 30 days, who changed it, and requests sent to vendors.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_PRODUCT_OFFERS(123, 456);
+   * ```
+   */
+  GET_PRODUCT_OFFERS(shop_id: string | number, product_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/products/${product_id}/offers`;
+  }
+
+  /**
+   * Add offers of one vendor for several variants endpoint URL. All of them are saved, or none.
+   *
+   * @endpoint POST /shops/{shop_id}/products/{product_id}/offers
+   * @scope SCOPE_BACKOFFICE_PRODUCT_WRITE (backoffice:product:write)
+   * @permission ShopPermissionRegion::MARKETPLACE
+   *
+   * Body: `vendor_id`, `pricing_id`, `currency`, `lead` and `offers[]` (`variant_id`, `raw_price`, `price`, `quantity`).
+   *
+   * @example
+   * ```ts
+   * const url = API.POST_ADD_PRODUCT_OFFERS(123, 456);
+   * ```
+   */
+  POST_ADD_PRODUCT_OFFERS(shop_id: string | number, product_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/products/${product_id}/offers`;
+  }
+
+  /**
+   * Ask the vendor of an offer to change something, by email, endpoint URL.
+   *
+   * @endpoint POST /shops/{shop_id}/products/{product_id}/offers/{offer_id}/ask
+   * @scope SCOPE_BACKOFFICE_PRODUCT_WRITE (backoffice:product:write)
+   * @permission ShopPermissionRegion::MARKETPLACE
+   *
+   * Body: `reason` (stock, price, lead, other) and `message`. Limited per vendor and per shop each day (HTTP 429).
+   *
+   * @example
+   * ```ts
+   * const url = API.POST_ASK_PRODUCT_OFFER_VENDOR(123, 456, 789);
+   * ```
+   */
+  POST_ASK_PRODUCT_OFFER_VENDOR(
+    shop_id: string | number,
+    product_id: string | number,
+    offer_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/products/${product_id}/offers/${offer_id}/ask`;
+  }
+
+  /**
    * Add product vendor endpoint URL.
    *
    * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
@@ -34627,6 +36998,24 @@ export class API {
     return `${this.selldone_api_url}/shops/${shop_id}/products/${product_id}/translate-article`;
   }
 
+  /**
+   * Earlier texts of a product description, newest first, with the text in the store now.
+   *
+   * @endpoint GET /shops/{shop_id}/products/{product_id}/articles/{article_id}/history
+   * @scope SCOPE_ARTICLES (articles)
+   * @permission ShopPermissionRegion::PRODUCTS
+   *
+   * Response shape:
+   * - `current`: `{ at, user }`; `versions[]`: `{ id, at, user, title, description, body, cut }`; `more`: boolean.
+   */
+  GET_PRODUCT_ARTICLE_HISTORY(
+    shop_id: string | number,
+    product_id: string | number,
+    article_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/products/${product_id}/articles/${article_id}/history`;
+  }
+
   //―――――――――――――――――――――― User Feedback ――――――――――――――――――――
   /**
    * Like article endpoint URL.
@@ -35764,6 +38153,21 @@ export class API {
     return `${this.selldone_api_url}/shops/${shop_id}/layout`;
   }
 
+  /**
+   * Setup page of a shop.
+   *
+   * GET: saved choices, example counts, the newest own products and whether an order ever arrived.
+   * PUT: changes only what is sent (`way`, `trade`, `checked.{key}`, `opened`).
+   */
+  SHOP_ONBOARDING(shop_id: number | string) {
+    return `${this.selldone_api_url}/shops/${shop_id}/onboarding`;
+  }
+
+  /** DELETE: remove the example content of a new shop that nobody changed. */
+  DELETE_SHOP_ONBOARDING_EXAMPLES(shop_id: number | string) {
+    return `${this.selldone_api_url}/shops/${shop_id}/onboarding/examples`;
+  }
+
   /** Read the current shop default and bounded eligible official/private layout candidates. */
   GET_SHOP_LAYOUT_OPTIONS(shop_id: number | string) {
     return `${this.selldone_api_url}/shops/${shop_id}/layout/options`;
@@ -35917,7 +38321,7 @@ export class API {
     return `${this.selldone_api_url}/developer/layouts/${layout_id}/stores`;
   }
 
-  //―――――――――――――――――――――― Container (Custom instances) ――――――――――――――――――――
+  //―――――――――――――――――――――― Container (Self-hosted sites) ――――――――――――――――――――
   GET_CONTAINER_SETUP_PAGE(params: {
     return_url: string;
     domain?: string | null;
@@ -37099,6 +39503,208 @@ export class API {
   }
 
   /**
+   * Product membership report endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Read endpoint.
+   * Members by plan, readers by week, posts by month, ratings and what new members read.
+   *
+   * @endpoint GET /shops/{shop_id}/products/{product_id}/ribbon/membership
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`, `throttle:60,1`
+   * @scope SCOPE_BACKOFFICE_RIBBON_WRITE (backoffice:ribbon:write)
+   * @permission ShopPermissionRegion::PRODUCTS
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param product_id - Product identifier scoped to the route shop.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - Backend response arrays in `ShopMembershipController::report` expose `members`, `reads`, `posts`, `rating`, `needs`, `first_days`, `keepers`.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - Backend ErrorCodes observed: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()`, `ErrorCodes::NOT_FOUND_SHOP_ERROR()`, `ErrorCodes::NOT_FOUND_PRODUCT_ERROR()`.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_PRODUCT_MEMBERSHIP_REPORT(123, 456);
+   * ```
+   */
+  GET_PRODUCT_MEMBERSHIP_REPORT(
+    shop_id: string | number,
+    product_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/products/${product_id}/ribbon/membership`;
+  }
+
+  /**
+   * Product subscription content endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Read endpoint.
+   *
+   * @endpoint GET /shops/{shop_id}/products/{product_id}/ribbon/contents/{content_id}
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_RIBBON_WRITE (backoffice:ribbon:write)
+   * @permission ShopPermissionRegion::PRODUCTS
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param product_id - Product identifier scoped to the route shop.
+   * @param content_id - Subscription content identifier scoped to the route product.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - Backend response arrays in `ShopMembershipController::show` expose `content`, `report`.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - Backend ErrorCodes observed: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()`, `ErrorCodes::NOT_FOUND_SHOP_ERROR()`, `ErrorCodes::NOT_FOUND_PRODUCT_ERROR()`, `ErrorCodes::CONTENT_NOT_FOUND_ERROR()`.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_PRODUCT_SUBSCRIPTION_CONTENT(123, 456, 123);
+   * ```
+   */
+  GET_PRODUCT_SUBSCRIPTION_CONTENT(
+    shop_id: string | number,
+    product_id: string | number,
+    content_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/products/${product_id}/ribbon/contents/${content_id}`;
+  }
+
+  /**
+   * Product subscription content members endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Read endpoint.
+   * Members who can see the content, what its email did and whether they read it. `filter` is `all`, `read` or `unread`.
+   *
+   * @endpoint GET /shops/{shop_id}/products/{product_id}/ribbon/contents/{content_id}/members
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_RIBBON_WRITE (backoffice:ribbon:write)
+   * @permission ShopPermissionRegion::PRODUCTS
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param product_id - Product identifier scoped to the route shop.
+   * @param content_id - Subscription content identifier scoped to the route product.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - Backend response arrays in `ShopMembershipController::members` expose `names`, `members`, `total`, `counts`.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - Backend ErrorCodes observed: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()`, `ErrorCodes::NOT_FOUND_SHOP_ERROR()`, `ErrorCodes::NOT_FOUND_PRODUCT_ERROR()`, `ErrorCodes::CONTENT_NOT_FOUND_ERROR()`.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_PRODUCT_SUBSCRIPTION_CONTENT_MEMBERS(123, 456, 123);
+   * ```
+   */
+  GET_PRODUCT_SUBSCRIPTION_CONTENT_MEMBERS(
+    shop_id: string | number,
+    product_id: string | number,
+    content_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/products/${product_id}/ribbon/contents/${content_id}/members`;
+  }
+
+  /**
+   * Product subscription content duplicate endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Write endpoint.
+   * The copy is a draft without files and without an email.
+   *
+   * @endpoint POST /shops/{shop_id}/products/{product_id}/ribbon/contents/{content_id}/duplicate
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_RIBBON_WRITE (backoffice:ribbon:write)
+   * @permission ShopPermissionRegion::PRODUCTS
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param product_id - Product identifier scoped to the route shop.
+   * @param content_id - Subscription content identifier scoped to the route product.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - Backend response arrays in `ShopMembershipController::duplicate` expose `content`.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - Backend ErrorCodes observed: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()`, `ErrorCodes::NOT_FOUND_SHOP_ERROR()`, `ErrorCodes::NOT_FOUND_PRODUCT_ERROR()`, `ErrorCodes::CONTENT_NOT_FOUND_ERROR()`.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.POST_PRODUCT_SUBSCRIPTION_CONTENT_DUPLICATE(123, 456, 123);
+   * ```
+   */
+  POST_PRODUCT_SUBSCRIPTION_CONTENT_DUPLICATE(
+    shop_id: string | number,
+    product_id: string | number,
+    content_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/products/${product_id}/ribbon/contents/${content_id}/duplicate`;
+  }
+
+  /**
+   * Product subscription content image endpoint URL.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Write endpoint.
+   * Send the picture as `photo` (at most 2 MB). `DELETE` on the same address removes it.
+   *
+   * @endpoint POST /shops/{shop_id}/products/{product_id}/ribbon/contents/{content_id}/image
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_RIBBON_WRITE (backoffice:ribbon:write)
+   * @permission ShopPermissionRegion::PRODUCTS
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param product_id - Product identifier scoped to the route shop.
+   * @param content_id - Subscription content identifier scoped to the route product.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - Backend response arrays in `ShopMembershipController::uploadImage` expose `files`.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - Backend ErrorCodes observed: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()`, `ErrorCodes::NOT_FOUND_SHOP_ERROR()`, `ErrorCodes::NOT_FOUND_PRODUCT_ERROR()`, `ErrorCodes::CONTENT_NOT_FOUND_ERROR()`.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.POST_PRODUCT_SUBSCRIPTION_CONTENT_IMAGE(123, 456, 123);
+   * ```
+   */
+  POST_PRODUCT_SUBSCRIPTION_CONTENT_IMAGE(
+    shop_id: string | number,
+    product_id: string | number,
+    content_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/products/${product_id}/ribbon/contents/${content_id}/image`;
+  }
+
+  /**
    * Product embed patterns endpoint URL.
    *
    * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
@@ -37133,6 +39739,73 @@ export class API {
    */
   GET_PRODUCT_EMBED_PATTERNS(shop_id: string | number) {
     return `${this.selldone_api_url}/shops/${shop_id}/embed-patterns/product`;
+  }
+
+  /**
+   * List Product Embed Places
+   *
+   * Builds the SDK URL for `GET /shops/{shop_id}/products/{product_id}/embed-places`.
+   * Read endpoint: places outside the store that this product was copied to, with visits and orders from each.
+   *
+   * @method GET
+   * @scope SCOPE_BACKOFFICE_SHOP_WRITE (backoffice:shop:write)
+   * @permission ShopPermissionRegion::MARKETING (read)
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param product_id - Selldone product identifier from the route path.
+   * @returns Absolute URL string; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response: `campaign_id`, `tag` (the `utm_campaign` of every copy), `limit` and `places[]`.
+   */
+  GET_PRODUCT_EMBED_PLACES(shop_id: string | number, product_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/products/${product_id}/embed-places`;
+  }
+
+  /**
+   * Add Product Embed Place
+   *
+   * Builds the SDK URL for `POST /shops/{shop_id}/products/{product_id}/embed-places`.
+   * Write endpoint: names a place outside the store and starts counting what comes from it.
+   *
+   * @method POST
+   * @scope SCOPE_BACKOFFICE_SHOP_WRITE (backoffice:shop:write)
+   * @permission ShopPermissionRegion::MARKETING (write)
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param product_id - Selldone product identifier from the route path.
+   * @returns Absolute URL string; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Body: `name`, `look` (what was copied), optional `price` with `amount` and `currency`, and optional `tag`.
+   * Response: `campaign_id`, `tag` and `place`.
+   */
+  POST_PRODUCT_EMBED_PLACE(shop_id: string | number, product_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/products/${product_id}/embed-places`;
+  }
+
+  /**
+   * Note New Copy For Product Embed Place
+   *
+   * Builds the SDK URL for `PUT /shops/{shop_id}/products/{product_id}/embed-places/{place_id}`.
+   * Write endpoint: remembers the look and the price of a new copy for a place. Its counts stay.
+   *
+   * @method PUT
+   * @scope SCOPE_BACKOFFICE_SHOP_WRITE (backoffice:shop:write)
+   * @permission ShopPermissionRegion::MARKETING (write)
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param product_id - Selldone product identifier from the route path.
+   * @param place_id - Id of the place from `GET_PRODUCT_EMBED_PLACES`.
+   * @returns Absolute URL string; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Body: `look` and `price`; what is left out keeps its value.
+   * Response: `place`.
+   */
+  PUT_PRODUCT_EMBED_PLACE(
+    shop_id: string | number,
+    product_id: string | number,
+    place_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/products/${product_id}/embed-places/${place_id}`;
   }
 
   /**
@@ -38968,6 +41641,962 @@ export class API {
     return `${this.selldone_api_url}/shops/${shop_id}/stream-users/export/excel`;
   }
 
+  //█████████████████████████████████████████████████████████████
+  //――――――――――――――――― Shop ▶ Marketing ▶ Forms ―――――――――――――――――
+  //█████████████████████████████████████████████████████████████
+
+  /**
+   * Forms overview endpoint URL.
+   *
+   * Answers, visits and new contacts of the last `days` (7, 30 or 90) compared with the same number of days before, the newest unread answers, and the forms that need a look.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Read endpoint.
+   * Backend method uses access helper(s): `shopAccessDenial`, `readShopAccess`.
+   *
+   * @endpoint GET /shops/{shop_id}/forms/overview
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::MARKETING
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `FormController::api_getFormsOverview` returns `period`, `counts`, `answers`, `funnel`, `contacts`, `places`, `attention`, `unread`.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
+   * - 422 validation_error: request body, query, or route model validation failed.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_FORMS_OVERVIEW(123);
+   * ```
+   */
+  GET_FORMS_OVERVIEW(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/forms/overview`;
+  }
+
+  /**
+   * Forms list endpoint URL.
+   *
+   * A page of forms with their figures. Query: `offset`, `limit`, `days`, `kind` (signup, survey, request), `cluster_id`, `search`.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Read endpoint.
+   * Backend method uses access helper(s): `shopAccessDenial`, `readShopAccess`.
+   *
+   * @endpoint GET /shops/{shop_id}/forms
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::MARKETING
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `FormController::api_getForms` returns `forms`, `total`.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
+   * - 422 validation_error: request body, query, or route model validation failed.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_FORMS(123);
+   * ```
+   */
+  GET_FORMS(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/forms`;
+  }
+
+  /**
+   * Ready forms endpoint URL.
+   *
+   * The ready forms with their design in the wanted `languages[]`; without it, in the languages of the shop.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Read endpoint.
+   * Backend method uses access helper(s): `shopAccessDenial`, `readShopAccess`.
+   *
+   * @endpoint GET /shops/{shop_id}/forms/templates
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::MARKETING
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `FormController::api_getFormTemplates` returns `templates`, `languages`.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
+   * - 422 validation_error: request body, query, or route model validation failed.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_FORM_TEMPLATES(123);
+   * ```
+   */
+  GET_FORM_TEMPLATES(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/forms/templates`;
+  }
+
+  /**
+   * Create form endpoint URL.
+   *
+   * Creates a form from a `template`, a `design` or the merchant's own `html`. It stays off until `enable` is true.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Mutation endpoint: use only when the merchant intends to change shop data.
+   * Backend method uses access helper(s): `shopAccessDenial`, `writeShopAccess`.
+   *
+   * @endpoint POST /shops/{shop_id}/forms
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::MARKETING
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `FormController::api_createForm` returns `success`, `shop_form`, `team`.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
+   * - `ErrorCodes::CLUSTER_NOT_FOUND_ERROR()`: the folder is not in this shop.
+   * - 422 the design is not valid, or the shop has the highest number of forms.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.POST_FORM(123);
+   * ```
+   */
+  POST_FORM(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/forms`;
+  }
+
+  /**
+   * One form endpoint URL.
+   *
+   * A form with its design, settings, public link and state, and what the team can use to follow it.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Read endpoint.
+   * Backend method uses access helper(s): `shopAccessDenial`, `readShopAccess`.
+   *
+   * @endpoint GET /shops/{shop_id}/forms/{form_id}
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::MARKETING
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param form_id - Form identifier from the route path.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `FormController::api_getForm` returns `shop_form`, `team`.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
+   * - `ErrorCodes::FORM_NOT_FOUND_ERROR()`: the form is not in this shop.
+   * - 422 validation_error: request body, query, or route model validation failed.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_FORM(123, 123);
+   * ```
+   */
+  GET_FORM(shop_id: string | number, form_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/forms/${form_id}`;
+  }
+
+  /**
+   * Update form endpoint URL.
+   *
+   * Only the sent fields change: `name`, `kind`, `enable`, `start_at`, `end_at`, `max_answers`, `cluster_id`, `design`, `html` and parts of `settings`.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Mutation endpoint: use only when the merchant intends to change shop data.
+   * Backend method uses access helper(s): `shopAccessDenial`, `writeShopAccess`.
+   *
+   * @endpoint PUT /shops/{shop_id}/forms/{form_id}
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::MARKETING
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param form_id - Form identifier from the route path.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `FormController::api_updateForm` returns `success`, `shop_form`.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
+   * - `ErrorCodes::FORM_NOT_FOUND_ERROR()`: the form is not in this shop.
+   * - `ErrorCodes::CLUSTER_NOT_FOUND_ERROR()`: the folder is not in this shop.
+   * - 422 a field, the design or the settings are not valid.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.PUT_FORM(123, 123);
+   * ```
+   */
+  PUT_FORM(shop_id: string | number, form_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/forms/${form_id}`;
+  }
+
+  /**
+   * Delete form endpoint URL.
+   *
+   * Deletes a form with its answers. The built-in newsletter form can only be turned off.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Mutation endpoint: use only when the merchant intends to change shop data.
+   * Backend method uses access helper(s): `shopAccessDenial`, `writeShopAccess`.
+   *
+   * @endpoint DELETE /shops/{shop_id}/forms/{form_id}
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::MARKETING
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param form_id - Form identifier from the route path.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `FormController::api_deleteForm` returns `success`.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
+   * - `ErrorCodes::FORM_NOT_FOUND_ERROR()`: the form is not in this shop.
+   * - 422 the form is built in.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.DELETE_FORM(123, 123);
+   * ```
+   */
+  DELETE_FORM(shop_id: string | number, form_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/forms/${form_id}`;
+  }
+
+  /**
+   * Duplicate form endpoint URL.
+   *
+   * Makes a copy that is off and has no answers.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Mutation endpoint: use only when the merchant intends to change shop data.
+   * Backend method uses access helper(s): `shopAccessDenial`, `writeShopAccess`.
+   *
+   * @endpoint POST /shops/{shop_id}/forms/{form_id}/duplicate
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::MARKETING
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param form_id - Form identifier from the route path.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `FormController::api_duplicateForm` returns `success`, `shop_form`.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
+   * - `ErrorCodes::FORM_NOT_FOUND_ERROR()`: the form is not in this shop.
+   * - 422 validation_error: request body, query, or route model validation failed.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.POST_FORM_DUPLICATE(123, 123);
+   * ```
+   */
+  POST_FORM_DUPLICATE(shop_id: string | number, form_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/forms/${form_id}/duplicate`;
+  }
+
+  /**
+   * Code of a form endpoint URL.
+   *
+   * The code to paste in a page, the code inside "Everything inside", and the public link and address of the form.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Read endpoint.
+   * Backend method uses access helper(s): `shopAccessDenial`, `readShopAccess`.
+   *
+   * @endpoint GET /shops/{shop_id}/forms/{form_id}/embed
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::MARKETING
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param form_id - Form identifier from the route path.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `FormController::api_getFormEmbed` returns `embed` with `code`, `script`, `own`, `link`, `endpoint`.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
+   * - `ErrorCodes::FORM_NOT_FOUND_ERROR()`: the form is not in this shop.
+   * - 422 validation_error: request body, query, or route model validation failed.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_FORM_EMBED(123, 123);
+   * ```
+   */
+  GET_FORM_EMBED(shop_id: string | number, form_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/forms/${form_id}/embed`;
+  }
+
+  /**
+   * Places of a form endpoint URL.
+   *
+   * Pages, pop-ups and links where people saw the form in the last `days`, with how many saw it and answered.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Read endpoint.
+   * Backend method uses access helper(s): `shopAccessDenial`, `readShopAccess`.
+   *
+   * @endpoint GET /shops/{shop_id}/forms/{form_id}/places
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::MARKETING
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param form_id - Form identifier from the route path.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `FormController::api_getFormPlaces` returns `places`.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
+   * - `ErrorCodes::FORM_NOT_FOUND_ERROR()`: the form is not in this shop.
+   * - 422 validation_error: request body, query, or route model validation failed.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_FORM_PLACES(123, 123);
+   * ```
+   */
+  GET_FORM_PLACES(shop_id: string | number, form_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/forms/${form_id}/places`;
+  }
+
+  /**
+   * Results of a form endpoint URL.
+   *
+   * Totals and every question of a period: `days`, or `from` and `to` (`YYYY-MM-DD`), or all the time without them. Filters: `lang`, `place`.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Read endpoint.
+   * Backend method uses access helper(s): `shopAccessDenial`, `readShopAccess`.
+   *
+   * @endpoint GET /shops/{shop_id}/forms/{form_id}/results
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::MARKETING
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param form_id - Form identifier from the route path.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `FormAnswerController::api_getFormResults` returns `results`.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
+   * - `ErrorCodes::FORM_NOT_FOUND_ERROR()`: the form is not in this shop.
+   * - 422 validation_error: request body, query, or route model validation failed.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_FORM_RESULTS(123, 123);
+   * ```
+   */
+  GET_FORM_RESULTS(shop_id: string | number, form_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/forms/${form_id}/results`;
+  }
+
+  /**
+   * Answers of a form endpoint URL.
+   *
+   * A page of answers with a column per question. Query: `state` (unread, low, comment, email), the period, `lang`, `place`, `question` with `choice`, `search`, `offset`, `limit`, `sortBy`, `sortDesc`.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Read endpoint.
+   * Backend method uses access helper(s): `shopAccessDenial`, `readShopAccess`.
+   *
+   * @endpoint GET /shops/{shop_id}/forms/{form_id}/answers
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::MARKETING
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param form_id - Form identifier from the route path.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `FormAnswerController::api_getFormAnswers` returns `columns`, `form_answers`, `total`, `unread`.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
+   * - `ErrorCodes::FORM_NOT_FOUND_ERROR()`: the form is not in this shop.
+   * - 422 validation_error: request body, query, or route model validation failed.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_FORM_ANSWERS(123, 123);
+   * ```
+   */
+  GET_FORM_ANSWERS(shop_id: string | number, form_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/forms/${form_id}/answers`;
+  }
+
+  /**
+   * One answer endpoint URL.
+   *
+   * One answer in readable words, with the contact it belongs to.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Read endpoint.
+   * Backend method uses access helper(s): `shopAccessDenial`, `readShopAccess`.
+   *
+   * @endpoint GET /shops/{shop_id}/forms/{form_id}/answers/{answer_id}
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::MARKETING
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param form_id - Form identifier from the route path.
+   * @param answer_id - Answer identifier from the route path.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `FormAnswerController::api_getFormAnswer` returns `form_answers` with one item.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
+   * - `ErrorCodes::FORM_NOT_FOUND_ERROR()`: the form is not in this shop.
+   * - `ErrorCodes::FORM_DATA_NOT_FOUND_ERROR()`: the answer is not in this form.
+   * - 422 validation_error: request body, query, or route model validation failed.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_FORM_ANSWER(123, 123, 123);
+   * ```
+   */
+  GET_FORM_ANSWER(
+    shop_id: string | number,
+    form_id: string | number,
+    answer_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/forms/${form_id}/answers/${answer_id}`;
+  }
+
+  /**
+   * Mark answers endpoint URL.
+   *
+   * Marks the answers of `ids`, or `all`, as read or unread (`read`).
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Mutation endpoint: use only when the merchant intends to change shop data.
+   * Backend method uses access helper(s): `shopAccessDenial`, `writeShopAccess`.
+   *
+   * @endpoint PUT /shops/{shop_id}/forms/{form_id}/answers/read
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::MARKETING
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param form_id - Form identifier from the route path.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `FormAnswerController::api_readFormAnswers` returns `success`, `unread`.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
+   * - `ErrorCodes::FORM_NOT_FOUND_ERROR()`: the form is not in this shop.
+   * - 422 validation_error: request body, query, or route model validation failed.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.PUT_FORM_ANSWERS_READ(123, 123);
+   * ```
+   */
+  PUT_FORM_ANSWERS_READ(shop_id: string | number, form_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/forms/${form_id}/answers/read`;
+  }
+
+  /**
+   * Delete answers endpoint URL.
+   *
+   * Deletes the answers of `ids`.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Mutation endpoint: use only when the merchant intends to change shop data.
+   * Backend method uses access helper(s): `shopAccessDenial`, `writeShopAccess`.
+   *
+   * @endpoint DELETE /shops/{shop_id}/forms/{form_id}/answers
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::MARKETING
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param form_id - Form identifier from the route path.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `FormAnswerController::api_deleteFormAnswers` returns `success`, `deleted`, `total`, `unread`.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
+   * - `ErrorCodes::FORM_NOT_FOUND_ERROR()`: the form is not in this shop.
+   * - 422 validation_error: request body, query, or route model validation failed.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.DELETE_FORM_ANSWERS(123, 123);
+   * ```
+   */
+  DELETE_FORM_ANSWERS(shop_id: string | number, form_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/forms/${form_id}/answers`;
+  }
+
+  /**
+   * Export answers endpoint URL.
+   *
+   * A CSV or Excel file (`type`) with the chosen `columns[]` and the filters of the answers list.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Read endpoint.
+   * Backend method uses access helper(s): `shopAccessDenial`, `readShopAccess`.
+   *
+   * @endpoint GET /shops/{shop_id}/forms/{form_id}/answers/export
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::MARKETING
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param form_id - Form identifier from the route path.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `FormAnswerController::api_exportFormAnswers` returns a file.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
+   * - `ErrorCodes::FORM_NOT_FOUND_ERROR()`: the form is not in this shop.
+   * - 422 validation_error: request body, query, or route model validation failed.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_FORM_ANSWERS_EXPORT(123, 123);
+   * ```
+   */
+  GET_FORM_ANSWERS_EXPORT(shop_id: string | number, form_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/forms/${form_id}/answers/export`;
+  }
+
+  /**
+   * Contacts overview endpoint URL.
+   *
+   * How many people the forms collected, how many allowed news, bought something or left, with the tags and forms to filter by.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Read endpoint.
+   * Backend method uses access helper(s): `shopAccessDenial`, `readShopAccess`.
+   *
+   * @endpoint GET /shops/{shop_id}/forms/contacts/overview
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::MARKETING
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `FormContactController::api_getFormContactsOverview` returns `overview`.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
+   * - 422 validation_error: request body, query, or route model validation failed.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_FORM_CONTACTS_OVERVIEW(123);
+   * ```
+   */
+  GET_FORM_CONTACTS_OVERVIEW(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/forms/contacts/overview`;
+  }
+
+  /**
+   * Contacts endpoint URL.
+   *
+   * A page of people from the forms. Query: `form_id`, `news` (allowed, no, left), `tag`, `search`, `offset`, `limit`, `sortBy`, `sortDesc`.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Read endpoint.
+   * Backend method uses access helper(s): `shopAccessDenial`, `readShopAccess`.
+   *
+   * @endpoint GET /shops/{shop_id}/forms/contacts
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::MARKETING
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `FormContactController::api_getFormContacts` returns `stream_users`, `total`.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
+   * - 422 validation_error: request body, query, or route model validation failed.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_FORM_CONTACTS(123);
+   * ```
+   */
+  GET_FORM_CONTACTS(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/forms/contacts`;
+  }
+
+  /**
+   * Update contact endpoint URL.
+   *
+   * Only the sent fields change: `name`, `phone`, `tags`, `news`.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Mutation endpoint: use only when the merchant intends to change shop data.
+   * Backend method uses access helper(s): `shopAccessDenial`, `writeShopAccess`.
+   *
+   * @endpoint PUT /shops/{shop_id}/forms/contacts/{stream_user_id}
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::MARKETING
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param stream_user_id - Contact identifier from the route path.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `FormContactController::api_updateFormContact` returns `success`, `stream_user`.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
+   * - `ErrorCodes::STREAM_USER_NOT_FOUND_ERROR()`: the contact is not in this shop.
+   * - 422 validation_error: request body, query, or route model validation failed.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.PUT_FORM_CONTACT(123, 123);
+   * ```
+   */
+  PUT_FORM_CONTACT(shop_id: string | number, stream_user_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/forms/contacts/${stream_user_id}`;
+  }
+
+  /**
+   * Import contacts endpoint URL.
+   *
+   * Adds up to 500 `contacts` (`email`, `phone`, `name`) with an optional `tag` and their permission for news.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Mutation endpoint: use only when the merchant intends to change shop data.
+   * Backend method uses access helper(s): `shopAccessDenial`, `writeShopAccess`.
+   *
+   * @endpoint POST /shops/{shop_id}/forms/contacts/import
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::MARKETING
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `FormContactController::api_importFormContacts` returns `success`, `added`, `updated`, `skipped`.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
+   * - 422 a row has no usable email or phone.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.POST_FORM_CONTACTS_IMPORT(123);
+   * ```
+   */
+  POST_FORM_CONTACTS_IMPORT(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/forms/contacts/import`;
+  }
+
+  /**
+   * Export contacts endpoint URL.
+   *
+   * A CSV or Excel file (`type`) of the contacts that match the filters of the list.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Read endpoint.
+   * Backend method uses access helper(s): `shopAccessDenial`, `readShopAccess`.
+   *
+   * @endpoint GET /shops/{shop_id}/forms/contacts/export
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::MARKETING
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `FormContactController::api_exportFormContacts` returns a file.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
+   * - 422 validation_error: request body, query, or route model validation failed.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_FORM_CONTACTS_EXPORT(123);
+   * ```
+   */
+  GET_FORM_CONTACTS_EXPORT(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/forms/contacts/export`;
+  }
+
+  /**
+   * Build a form with AI endpoint URL.
+   *
+   * Turns a description (`prompt`) into a form, or changes the sent `design`. Nothing is saved. Uses AI credit.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Mutation endpoint: use only when the merchant intends to change shop data.
+   * Backend method uses access helper(s): `shopAccessDenial`, `writeShopAccess`.
+   *
+   * @endpoint POST /shops/{shop_id}/forms/ai/build
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::MARKETING
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `FormAiController::api_aiBuildForm` returns `success`, `design`, `name`, `kind`, `reply`.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
+   * - 402 not enough AI credit.
+   * - 422 validation_error: request body, query, or route model validation failed.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.POST_FORM_AI_BUILD(123);
+   * ```
+   */
+  POST_FORM_AI_BUILD(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/forms/ai/build`;
+  }
+
+  /**
+   * Translate a form with AI endpoint URL.
+   *
+   * Writes the texts of a `design` in the wanted `languages[]`. Nothing is saved. Uses AI credit.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Mutation endpoint: use only when the merchant intends to change shop data.
+   * Backend method uses access helper(s): `shopAccessDenial`, `writeShopAccess`.
+   *
+   * @endpoint POST /shops/{shop_id}/forms/ai/translate
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::MARKETING
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `FormAiController::api_aiTranslateForm` returns `success`, `design`.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
+   * - 402 not enough AI credit.
+   * - 422 validation_error: request body, query, or route model validation failed.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.POST_FORM_AI_TRANSLATE(123);
+   * ```
+   */
+  POST_FORM_AI_TRANSLATE(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/forms/ai/translate`;
+  }
+
+  /**
+   * Summarize comments with AI endpoint URL.
+   *
+   * Reads the newest comments of a form and saves a short summary for its results. Uses AI credit.
+   *
+   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
+   * Mutation endpoint: use only when the merchant intends to change shop data.
+   * Backend method uses access helper(s): `shopAccessDenial`, `writeShopAccess`.
+   *
+   * @endpoint POST /shops/{shop_id}/forms/{form_id}/ai/summary
+   * @domain api.localhost
+   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
+   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
+   * @scope SCOPE_BACKOFFICE_CUSTOMER_WRITE (backoffice:customer:write)
+   * @permission ShopPermissionRegion::MARKETING
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param form_id - Form identifier from the route path.
+   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Response shape:
+   * - `FormAiController::api_aiSummarizeForm` returns `success`, `summary`.
+   *
+   * Possible errors:
+   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
+   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
+   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
+   * - `ErrorCodes::FORM_NOT_FOUND_ERROR()`: the form is not in this shop.
+   * - 404 fewer than three comments.
+   * - 402 not enough AI credit.
+   * - 422 validation_error: request body, query, or route model validation failed.
+   * - 5xx server_error: unexpected backend failure.
+   *
+   * @example
+   * ```ts
+   * const url = API.POST_FORM_AI_SUMMARY(123, 123);
+   * ```
+   */
+  POST_FORM_AI_SUMMARY(shop_id: string | number, form_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/forms/${form_id}/ai/summary`;
+  }
+
   //―――――――――――――――――――――― AI (CI) ――――――――――――――――――――
 
   /**
@@ -40047,6 +43676,63 @@ export class API {
     return `${this.selldone_api_url}/shops/${shop_id}/products/${product_id}/cross-sells/${cross_sell_id}`;
   }
 
+  /**
+   * Product cross sell report endpoint URL.
+   *
+   * Builds the SDK URL for `GET /shops/{shop_id}/products/{product_id}/cross-sells/report`.
+   * Read endpoint: what the offers beside one product bring, products that go well with it, and the pages that offer it.
+   *
+   * @method GET
+   * @scope SCOPE_BACKOFFICE_PRODUCT_READ (backoffice:product:read)
+   * @permission ShopPermissionRegion::PRODUCTS
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param product_id - Product whose page shows the offers.
+   * @returns Absolute URL string; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Query: `parts[]` (numbers, ideas, pages), `days` (1 to 365) of the numbers, and `search`, a name or SKU to find ideas by.
+   *
+   * Response shape:
+   * - `numbers`: `orders`, `with`, `series` per day, `took`, `units`, `paid` and `given` by currency, `average`, and `offers` by the id of the offered product.
+   * - `ideas`: products with `orders`, `carts`, `saved`, `category` and `sold_30`.
+   * - `pages`: products whose page offers this one.
+   * - `partial`: parts that could not be read now.
+   *
+   * @example
+   * ```ts
+   * const url = API.GET_PRODUCT_CROSS_SELL_REPORT(123, 456);
+   * ```
+   */
+  GET_PRODUCT_CROSS_SELL_REPORT(shop_id: string | number, product_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/products/${product_id}/cross-sells/report`;
+  }
+
+  /**
+   * Product cross sell places endpoint URL.
+   *
+   * Builds the SDK URL for `PUT /shops/{shop_id}/products/{product_id}/cross-sells`.
+   * Write endpoint; which offers the product page shows. Omitted fields keep their value.
+   *
+   * @method PUT
+   * @scope SCOPE_BACKOFFICE_PRODUCT_WRITE (backoffice:product:write)
+   * @permission ShopPermissionRegion::PRODUCTS
+   *
+   * @param shop_id - Selldone shop identifier from the route path.
+   * @param product_id - Product whose page shows the offers.
+   * @returns Absolute URL string; call it with the SDK HTTP client using the documented HTTP method.
+   *
+   * Body: `pick` (`first` or `chance`) and `order`, the ids of the offered products.
+   * Response shape: `places` with `pick` and `order` as they are saved now.
+   *
+   * @example
+   * ```ts
+   * const url = API.PUT_PRODUCT_CROSS_SELL_PLACES(123, 456);
+   * ```
+   */
+  PUT_PRODUCT_CROSS_SELL_PLACES(shop_id: string | number, product_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/products/${product_id}/cross-sells`;
+  }
+
   //―――――――――――――――――――――― Shop > Notes ――――――――――――――――――――
   /**
    * Shop note add endpoint URL.
@@ -41056,169 +44742,6 @@ export class API {
    */
   DOWNLOAD_DAILY_ORDERS(shop_id: string | number) {
     return `${this.selldone_api_url}/shops/${shop_id}/process-center/baskets/export/daily-orders`;
-  }
-
-  //―――――――――――――――――――――― Shop > Print Templates ――――――――――――――――――――
-  /**
-   * Shop print templates endpoint URL.
-   *
-   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
-   * Read endpoint.
-   * Backend method uses access helper(s): `hasShopAccess`, `readShopAccess`.
-   * Backend request validation is implemented in the matched controller/form request; send only fields accepted by that backend validator.
-   *
-   * @endpoint GET /shops/{shop_id}/print-templates
-   * @domain api.localhost
-   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
-   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
-   * @scope SCOPE_BACKOFFICE_PRINT_READ (backoffice:print:read)
-   * @permission ShopPermissionRegion::LOGISTIC
-   *
-   * @param shop_id - Selldone shop identifier from the route path.
-   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
-   *
-   * Response shape:
-   * - Backend response arrays in `ShopPrintTemplatesController::api_getPrintTemplatesList` expose observed keys including `offset`, `limit`, `sortBy`, `sortDesc`, `print_templates`, `total`.
-   * - Model/resource fields follow the Laravel resource/model serialization returned by the controller.
-   *
-   * Possible errors:
-   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
-   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
-   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
-   * - 422 validation_error: Laravel validator rejects request body/query fields.
-   * - Backend ErrorCodes observed: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()`, `ErrorCodes::NOT_FOUND_SHOP_ERROR()`.
-   * - 5xx server_error: unexpected backend failure.
-   *
-   * @example
-   * ```ts
-   * const url = API.GET_SHOP_PRINT_TEMPLATES(123);
-   * ```
-   */
-  GET_SHOP_PRINT_TEMPLATES(shop_id: string | number) {
-    return `${this.selldone_api_url}/shops/${shop_id}/print-templates`;
-  }
-
-  /**
-   * Shop print template add endpoint URL.
-   *
-   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
-   * Write/action endpoint; may create records, upload files, or trigger backend actions depending on request body.
-   * Backend method uses access helper(s): `hasShopAccess`, `writeShopAccess`.
-   * Backend request validation is implemented in the matched controller/form request; send only fields accepted by that backend validator.
-   *
-   * @endpoint POST /shops/{shop_id}/print-templates
-   * @domain api.localhost
-   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
-   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
-   * @scope SCOPE_BACKOFFICE_PRINT_READ (backoffice:print:read)
-   * @permission ShopPermissionRegion::LOGISTIC
-   *
-   * @param shop_id - Selldone shop identifier from the route path.
-   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
-   *
-   * Response shape:
-   * - Backend response arrays in `ShopPrintTemplatesController::api_postPrintTemplatesAdd` expose observed keys including `language`, `title`, `width`, `height`, `elements`, `fonts`, `type`, `success`, `print_template`.
-   * - Model/resource fields follow the Laravel resource/model serialization returned by the controller.
-   *
-   * Possible errors:
-   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
-   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
-   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
-   * - 422 validation_error: Laravel validator rejects request body/query fields.
-   * - Backend ErrorCodes observed: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()`, `ErrorCodes::NOT_FOUND_SHOP_ERROR()`.
-   * - 5xx server_error: unexpected backend failure.
-   *
-   * @example
-   * ```ts
-   * const url = API.POST_SHOP_PRINT_TEMPLATE_ADD(123);
-   * ```
-   */
-  POST_SHOP_PRINT_TEMPLATE_ADD(shop_id: string | number) {
-    return `${this.selldone_api_url}/shops/${shop_id}/print-templates`;
-  }
-
-  /**
-   * Shop print template update endpoint URL.
-   *
-   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
-   * Write endpoint; updates existing backend state.
-   * Backend method uses access helper(s): `hasShopAccess`, `writeShopAccess`.
-   * Backend request validation is implemented in the matched controller/form request; send only fields accepted by that backend validator.
-   *
-   * @endpoint PUT /shops/{shop_id}/print-templates/{template_id}
-   * @domain api.localhost
-   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
-   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
-   * @scope SCOPE_BACKOFFICE_PRINT_WRITE (backoffice:print:write)
-   * @permission ShopPermissionRegion::LOGISTIC
-   *
-   * @param shop_id - Selldone shop identifier from the route path.
-   * @param template_id - template_id route parameter identifier.
-   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
-   *
-   * Response shape:
-   * - Backend response arrays in `ShopPrintTemplatesController::api_editPrintTemplate` expose observed keys including `language`, `title`, `width`, `height`, `elements`, `fonts`, `type`, `error`, `error_msg`, `user_id`, `success`, `print_template`.
-   * - Model/resource fields follow the Laravel resource/model serialization returned by the controller.
-   *
-   * Possible errors:
-   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
-   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
-   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
-   * - 422 validation_error: Laravel validator rejects request body/query fields.
-   * - Backend ErrorCodes observed: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()`, `ErrorCodes::NOT_FOUND_SHOP_ERROR()`.
-   * - 5xx server_error: unexpected backend failure.
-   *
-   * @example
-   * ```ts
-   * const url = API.PUT_SHOP_PRINT_TEMPLATE_UPDATE(123, 123);
-   * ```
-   */
-  PUT_SHOP_PRINT_TEMPLATE_UPDATE(
-    shop_id: string | number,
-    template_id: string | number,
-  ) {
-    return `${this.selldone_api_url}/shops/${shop_id}/print-templates/${template_id}`;
-  }
-
-  /**
-   * Shop print template endpoint URL.
-   *
-   * Builds the SDK URL for the matched Laravel route and does not perform the HTTP request itself.
-   * Delete endpoint; removes, detaches, cancels, archives, or otherwise destroys backend state as implemented by the controller.
-   * Backend method uses access helper(s): `hasShopAccess`, `writeShopAccess`.
-   *
-   * @endpoint DELETE /shops/{shop_id}/print-templates/{template_id}
-   * @domain api.localhost
-   * @auth Required; OAuth2/Bearer API token via `Authenticate:api`.
-   * @middleware `api-selldone`, `Illuminate\Auth\Middleware\Authenticate:api`, `App\Http\Middleware\Google2FAMiddleware`, `Illuminate\Auth\Middleware\EnsureEmailIsVerified`, `App\Http\Middleware\Testing`, `Illuminate\Http\Middleware\SetCacheHeaders:private;max_age=0`
-   * @scope SCOPE_BACKOFFICE_PRINT_WRITE (backoffice:print:write)
-   * @permission ShopPermissionRegion::LOGISTIC
-   *
-   * @param shop_id - Selldone shop identifier from the route path.
-   * @param template_id - template_id route parameter identifier.
-   * @returns Absolute URL string using `selldone-api`/`selldone-dapi` setup metadata; call it with the SDK HTTP client using the documented HTTP method.
-   *
-   * Response shape:
-   * - Backend response arrays in `ShopPrintTemplatesController::api_deletePrintTemplate` expose observed keys including `error`, `error_msg`, `success`, `id`.
-   * - Model/resource fields follow the Laravel resource/model serialization returned by the controller.
-   *
-   * Possible errors:
-   * - 401 unauthenticated: missing or invalid authenticated session/token for route middleware.
-   * - 403 token_has_no_access: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()` when the token is missing a required scope or shop access check fails.
-   * - 404 not_found: shop/resource not found or inaccessible through the shop access helper.
-   * - Backend ErrorCodes observed: `ErrorCodes::TOKEN_HAS_NO_ACCESS_ERROR()`, `ErrorCodes::NOT_FOUND_SHOP_ERROR()`.
-   * - 5xx server_error: unexpected backend failure.
-   *
-   * @example
-   * ```ts
-   * const url = API.DELETE_SHOP_PRINT_TEMPLATE(123, 123);
-   * ```
-   */
-  DELETE_SHOP_PRINT_TEMPLATE(
-    shop_id: string | number,
-    template_id: string | number,
-  ) {
-    return `${this.selldone_api_url}/shops/${shop_id}/print-templates/${template_id}`;
   }
 
   //―――――――――――――――――――――― Token SLDN ――――――――――――――――――――

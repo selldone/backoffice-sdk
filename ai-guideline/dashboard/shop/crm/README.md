@@ -12,7 +12,7 @@ CRM manages customers, conversations, FAQ, club/loyalty, comments, reviews, and 
 | `crm/faq` | `BPageShopCrmFaq` | FAQ management. |
 | `crm/chat` | `BPageShopCrmChat` | Chat and contact conversations. |
 | `crm/club` | `BPageShopCrmClub` | Club and loyalty. |
-| `crm/community` | `BPageShopCrmCommunity` | Community bridge. |
+| `crm/community` | `BPageShopCrmCommunity` | Turns the community on or off, creates it, and links to the Community tab. |
 | `crm/comments` | `BPageShopCrmComments` | Comment moderation. |
 | `crm/reviews` | `BPageShopCrmReviews` | Product and shop reviews. |
 | `crm/customers` | `BPageShopCrmCustomers` | Customer list. |
