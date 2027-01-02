@@ -23001,6 +23001,31 @@ export class API {
     return `${this.selldone_api_url}/shops/${shop_id}/bots`;
   }
 
+  /** GET open products, suggested captions and tracked store links for Telegram. */
+  GET_CHANNELS_TELEGRAM_POSTS(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/channels/telegram/posts`;
+  }
+
+  /** POST a Telegram publishing action (status, connect, poll, cancel, disconnect or publish). */
+  POST_CHANNELS_TELEGRAM_PUBLISHING(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/channels/telegram/publishing`;
+  }
+
+  /** GET the daily posting schedule, eligible product previews and last delivery. */
+  GET_CHANNELS_TELEGRAM_SCHEDULE(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/channels/telegram/schedule`;
+  }
+
+  /** POST a schedule action with the revision returned by GET. */
+  POST_CHANNELS_TELEGRAM_SCHEDULE(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/channels/telegram/schedule`;
+  }
+
+  /** GET Telegram visits and paid sales by source (all, bot, channel) for 7, 30 or 90 days. */
+  GET_CHANNELS_TELEGRAM_RESULTS(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/channels/telegram/results`;
+  }
+
   //―――――――――――――――――――――― Shop > Notifications ――――――――――――――――――――
 
   /**
@@ -30159,6 +30184,16 @@ export class API {
 
   GET_CHANNELS_CLAUDE_RESULTS(shop_id: string | number) {
     return `${this.selldone_api_url}/shops/${shop_id}/channels/claude/results`;
+  }
+
+  /** GET a share URL for a network, placement and optional published product_id. */
+  GET_CHANNELS_META_LINK(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/channels/meta/link`;
+  }
+
+  /** GET daily tracked visits and paid sales for 7, 28 or 90 days. */
+  GET_CHANNELS_META_RESULTS(shop_id: string | number) {
+    return `${this.selldone_api_url}/shops/${shop_id}/channels/meta/results`;
   }
 
   //―――――――――――――――――――――― Experts > Expert Zone ――――――――――――――――――――
@@ -38619,6 +38654,14 @@ export class API {
    * ```
    */
   GET_SHOP_MAP_TAG_PRODUCTS(
+    shop_id: string | number,
+    map_tag_id: string | number,
+  ) {
+    return `${this.selldone_api_url}/shops/${shop_id}/map/tags/${map_tag_id}/products`;
+  }
+
+  /** Assign or unlink up to 100 products at a location in one request. */
+  PUT_SHOP_MAP_TAG_PRODUCTS(
     shop_id: string | number,
     map_tag_id: string | number,
   ) {
